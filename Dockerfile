@@ -22,6 +22,12 @@ RUN bun install --frozen-lockfile
 # Copy application code
 COPY --link . .
 
+# Canonical origin baked into absolute URLs (canonical, og:image, sitemap, RSS).
+# Supplied by [build.args] in fly.toml. Falls back to DEFAULT_SITE_URL in
+# src/constants/site.ts when unset (for example, in local builds).
+ARG VITE_SITE_URL
+ENV VITE_SITE_URL=${VITE_SITE_URL}
+
 # Build application (emits .output/ via Nitro). `bun run` honors the vite
 # bin's node shebang, so the build and prerender run under Node.
 RUN bun run build
