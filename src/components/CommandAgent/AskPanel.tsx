@@ -1,4 +1,3 @@
-import { useEffect, useRef } from "react";
 import type { AssistantAction } from "~/server/assistant";
 
 export type ChatMessage = {
@@ -25,19 +24,16 @@ type Props = {
   onAction: (action: AssistantAction) => void;
 };
 
+/** Each entry scrolls the thread to its end as it appears, keeping the newest in view. */
+const scrollThreadToEnd = (entry: HTMLElement | null) => {
+  const thread = entry?.parentElement;
+  if (thread) thread.scrollTop = thread.scrollHeight;
+};
+
 /** The palette's Ask AI conversation: suggestions, the thread and follow-up actions. */
 export function AskPanel({ messages, isLoading, onAsk, onAction }: Props) {
-  const threadRef = useRef<HTMLDivElement>(null);
-
-  // Keep the newest message in view.
-  useEffect(() => {
-    const thread = threadRef.current;
-    if (thread) thread.scrollTop = thread.scrollHeight;
-  }, [messages, isLoading]);
-
   return (
     <div
-      ref={threadRef}
       className="flex max-h-[50vh] min-h-[220px] flex-col gap-4 overflow-y-auto px-6 py-5"
       aria-live="polite"
     >
@@ -65,12 +61,17 @@ export function AskPanel({ messages, isLoading, onAsk, onAction }: Props) {
         msg.role === "user" ? (
           <p
             key={msg.id}
+            ref={scrollThreadToEnd}
             className="m-0 max-w-[80%] self-end rounded-[18px_18px_4px_18px] bg-[rgba(110,140,255,.25)] px-4 py-3 text-base leading-normal"
           >
             {msg.content}
           </p>
         ) : (
-          <div key={msg.id} className="flex max-w-[88%] flex-col gap-3 self-start">
+          <div
+            key={msg.id}
+            ref={scrollThreadToEnd}
+            className="flex max-w-[88%] flex-col gap-3 self-start"
+          >
             <p className="m-0 rounded-[18px_18px_18px_4px] bg-white/7 px-[18px] py-3.5 text-base leading-relaxed text-moon">
               {msg.content}
             </p>
@@ -94,7 +95,10 @@ export function AskPanel({ messages, isLoading, onAsk, onAction }: Props) {
       )}
 
       {isLoading && (
-        <p className="animate-shimmer m-0 self-start rounded-[18px_18px_18px_4px] bg-white/7 px-[18px] py-3.5 font-hand text-2xl text-[#B9C4FF]">
+        <p
+          ref={scrollThreadToEnd}
+          className="animate-shimmer m-0 self-start rounded-[18px_18px_18px_4px] bg-white/7 px-[18px] py-3.5 font-hand text-2xl text-[#B9C4FF]"
+        >
           writing an answer…
         </p>
       )}

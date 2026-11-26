@@ -1,4 +1,3 @@
-import { useEffect, useRef } from "react";
 import type { SearchItem, SearchKind } from "~/utils/search";
 
 const KIND: Record<SearchKind, { label: string; icon: string; color: string }> = {
@@ -13,21 +12,33 @@ type Props = {
   selectedIndex: number;
   onSelect: (index: number) => void;
   onActivate: (item: SearchItem) => void;
+  onNoResults: () => void;
 };
 
-/** The palette's search results; the selected row follows the keyboard and the mouse. */
-export function SearchResults({ results, query, selectedIndex, onSelect, onActivate }: Props) {
-  const listRef = useRef<HTMLDivElement>(null);
+/** How long the "nothing here" notice shows before Ask AI takes over. */
+const HANDOVER_DELAY_MS = 200;
 
-  // Keep the keyboard-selected row in view.
-  useEffect(() => {
-    listRef.current?.children[selectedIndex]?.scrollIntoView({ block: "nearest" });
-  }, [selectedIndex]);
+const keepInView = (row: HTMLElement | null) => row?.scrollIntoView({ block: "nearest" });
+
+/** The palette's search results; the selected row follows the keyboard and the mouse. */
+export function SearchResults({
+  results,
+  query,
+  selectedIndex,
+  onSelect,
+  onActivate,
+  onNoResults,
+}: Props) {
+  // The timer lives exactly as long as the notice is on screen.
+  const handOverSoon = () => {
+    const timer = setTimeout(onNoResults, HANDOVER_DELAY_MS);
+    return () => clearTimeout(timer);
+  };
 
   return (
-    <div ref={listRef} className="flex max-h-[50vh] flex-col gap-0.5 overflow-y-auto p-2.5">
+    <div className="flex max-h-[50vh] flex-col gap-0.5 overflow-y-auto p-2.5">
       {results.length === 0 && query.trim() && (
-        <p className="m-0 p-7 text-center font-hand text-[26px] text-[#B9C4FF]">
+        <p ref={handOverSoon} className="m-0 p-7 text-center font-hand text-[26px] text-[#B9C4FF]">
           nothing here — switching to Ask AI…
         </p>
       )}
@@ -38,6 +49,7 @@ export function SearchResults({ results, query, selectedIndex, onSelect, onActiv
           <button
             type="button"
             key={`${item.kind}-${item.label}`}
+            ref={index === selectedIndex ? keepInView : undefined}
             className={`flex min-h-[60px] w-full cursor-pointer items-center gap-3.5 rounded-2xl border-0 px-3.5 py-2.5 text-left font-sans transition-colors ${
               index === selectedIndex
                 ? "bg-[rgba(130,155,255,.16)] shadow-[inset_0_0_0_1px_rgba(170,190,255,.3)]"

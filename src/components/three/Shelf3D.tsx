@@ -1,8 +1,10 @@
-import { useEffect, useRef, useState } from "react";
+import { useState } from "react";
 import { Bookshelf, tagColor, type BookshelfProps } from "~/components/design/Bookshelf";
 import { shortTitle } from "~/utils/format";
 import type { ShelfHandle } from "./shelfScene";
 import { whenNearViewport } from "./viewport";
+
+const loadShelfScene = () => import("./shelfScene");
 
 /**
  * The bookshelf in 3D from md up: real books on a soft ledge, with a row of
@@ -12,58 +14,42 @@ import { whenNearViewport } from "./viewport";
  */
 export function Shelf3D(props: BookshelfProps) {
   const { books, tags } = props;
-  const canvasRef = useRef<HTMLCanvasElement>(null);
-  const handleRef = useRef<ShelfHandle | null>(null);
-  const propsRef = useRef(props);
-  const [state, setState] = useState<"loading" | "ready" | "failed">("loading");
+  const [scene, setScene] = useState<"loading" | "failed" | ShelfHandle>("loading");
 
-  useEffect(() => {
-    propsRef.current = props;
-  });
-
-  const picked = props.mode === "select" ? props.picked : null;
-  useEffect(() => {
-    handleRef.current?.setPicked(picked);
-  }, [picked, state]);
-
+  // The scene lives as long as the canvas does, and is rebuilt if the covers change.
   const covers = books.map((b) => b.icon).join("|");
-  useEffect(() => {
+  const mountScene = (canvas: HTMLCanvasElement) => {
     let cancelled = false;
-    const canvas = canvasRef.current;
-    if (!canvas) return;
+    let handle: ShelfHandle | undefined;
     const stopObserving = whenNearViewport(canvas, () => {
-      void import("./shelfScene")
+      void loadShelfScene()
         .then(({ mountShelf3D }) => {
-          const canvas = canvasRef.current;
-          if (cancelled || !canvas) return;
-          handleRef.current = mountShelf3D(canvas, {
+          if (cancelled) return;
+          handle = mountShelf3D(canvas, {
             covers: covers.split("|"),
-            onActivate: (i) => {
-              const p = propsRef.current;
-              if (p.mode === "select") p.onPick(i);
-              else {
-                const link = p.books[i]?.link;
-                if (link) window.open(link, "_blank", "noopener,noreferrer");
-              }
-            },
+            // Clicking a book is clicking its label, which already opens or picks it.
+            onActivate: (i) =>
+              canvas.nextElementSibling?.children[i]
+                ?.querySelector<HTMLElement>("a, button")
+                ?.click(),
           });
-          setState("ready");
+          setScene(handle);
         })
         .catch(() => {
-          if (!cancelled) setState("failed");
+          if (!cancelled) setScene("failed");
         });
     });
     return () => {
       cancelled = true;
       stopObserving();
-      handleRef.current?.dispose();
-      handleRef.current = null;
+      handle?.dispose();
     };
-  }, [covers]);
+  };
 
-  if (state === "failed") return <Bookshelf {...props} />;
+  if (scene === "failed") return <Bookshelf {...props} />;
 
-  const highlight = (i: number | null) => handleRef.current?.setHighlight(i);
+  const ready = typeof scene === "object";
+  const highlight = (i: number | null) => ready && scene.setHighlight(i);
   const labelClass =
     "group flex cursor-pointer flex-col items-center gap-1 rounded-2xl border-0 bg-transparent px-2 py-2 text-center font-sans text-ink no-underline transition-colors hover:bg-white/40";
 
@@ -71,9 +57,10 @@ export function Shelf3D(props: BookshelfProps) {
     <>
       <div className="hidden md:block">
         <canvas
-          ref={canvasRef}
+          ref={mountScene}
           aria-hidden="true"
-          className={`block h-[340px] w-full transition-opacity duration-700 ${state === "ready" ? "opacity-100" : "opacity-0"}`}
+          data-picked={props.mode === "select" ? props.picked : undefined}
+          className={`block h-[340px] w-full transition-opacity duration-700 ${ready ? "opacity-100" : "opacity-0"}`}
         />
         <ul
           className="m-0 grid list-none gap-2 p-0"

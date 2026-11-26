@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type ReactNode } from "react";
+import { useState, type ReactNode } from "react";
 import { whenNearViewport } from "./viewport";
 
 type Figure = "writer" | "builder" | "reader";
@@ -22,19 +22,16 @@ export function PlushFigure({
   className?: string;
   fallback: ReactNode;
 }) {
-  const canvasRef = useRef<HTMLCanvasElement>(null);
   const [state, setState] = useState<"loading" | "ready" | "failed">("loading");
 
-  useEffect(() => {
+  // The scene lives as long as the canvas does, and restarts if the figure changes.
+  const mountScene = (canvas: HTMLCanvasElement) => {
     let cancelled = false;
     let cleanup: (() => void) | undefined;
-    const canvas = canvasRef.current;
-    if (!canvas) return;
     const stopObserving = whenNearViewport(canvas, () => {
       void loaders[figure]()
         .then((mount) => {
-          const canvas = canvasRef.current;
-          if (cancelled || !canvas) return;
+          if (cancelled) return;
           cleanup = mount(canvas);
           setState("ready");
         })
@@ -47,12 +44,12 @@ export function PlushFigure({
       stopObserving();
       cleanup?.();
     };
-  }, [figure]);
+  };
 
   if (state === "failed") return fallback;
   return (
     <canvas
-      ref={canvasRef}
+      ref={mountScene}
       aria-hidden="true"
       className={`transition-opacity duration-700 ${state === "ready" ? "opacity-100" : "opacity-0"} ${className ?? ""}`}
     />

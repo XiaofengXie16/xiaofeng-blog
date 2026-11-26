@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type MouseEvent, type ReactNode } from "react";
+import { useRef, useState, type MouseEvent, type ReactNode } from "react";
 import { pickFuture } from "~/utils/futures";
 
 type Wish = { id: number; text: string; left: string; top: string };
@@ -17,7 +17,8 @@ export function WishSky({ className, children }: { className?: string; children:
   const lastText = useRef<string | undefined>(undefined);
   const timers = useRef<number[]>([]);
 
-  useEffect(() => () => timers.current.forEach((t) => window.clearTimeout(t)), []);
+  // A ref callback for the section: its cleanup runs when the sky unmounts.
+  const clearTimersOnUnmount = () => () => timers.current.forEach((t) => window.clearTimeout(t));
 
   const addWish = (left: string, top: string) => {
     const id = nextId.current++;
@@ -43,7 +44,7 @@ export function WishSky({ className, children }: { className?: string; children:
     // Purely ornamental: clicking the sky writes a future. There's no
     // keyboard equivalent on purpose; nothing here carries content.
     // oxlint-disable-next-line jsx-a11y/click-events-have-key-events, jsx-a11y/no-noninteractive-element-interactions
-    <section onClick={handleClick} className={className}>
+    <section ref={clearTimersOnUnmount} onClick={handleClick} className={className}>
       {children}
       {/* After the children, so adding a wish never shifts (and remounts) them. */}
       {wishes.map((w) => (

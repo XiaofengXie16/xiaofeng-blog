@@ -16,7 +16,7 @@ export function FilterPills<T extends string>({
   options,
   value,
   onChange,
-  optionLabel = (option) => option,
+  optionLabel = String,
   layout = "wrap",
 }: Props<T>) {
   const row =

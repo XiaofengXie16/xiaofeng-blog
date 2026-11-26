@@ -22,8 +22,6 @@ import {
 } from "./kit";
 
 export type ShelfHandle = {
-  /** The book that stays pulled out (select mode), or null. */
-  setPicked: (index: number | null) => void;
   /** Lifts a book while its label has keyboard focus, or null. */
   setHighlight: (index: number | null) => void;
   dispose: () => void;
@@ -54,7 +52,8 @@ const LEANS = [0.03, -0.04, 0, 0.05, -0.03, 0.02] as const;
 /**
  * Real books on a soft white ledge. They drop onto the shelf one by one, sway
  * a little at rest, slide out with their cover swinging open on hover, and do
- * a full spin when clicked before `onActivate` fires.
+ * a full spin when clicked before `onActivate` fires. The canvas's
+ * `data-picked` attribute names the book that stays pulled out, if any.
  */
 export function mountShelf3D(
   canvas: HTMLCanvasElement,
@@ -179,7 +178,6 @@ export function mountShelf3D(
     glow.scale.setScalar(scale / 0.74);
   };
 
-  let picked: number | null = null;
   let highlight: number | null = null;
   let hovered: number | null = null;
   const ray = new THREE.Raycaster();
@@ -216,6 +214,7 @@ export function mountShelf3D(
     if (hovered === -1) hovered = null;
     canvas.style.cursor = hovered === null ? "default" : "pointer";
     const active = hovered ?? highlight;
+    const picked = canvas.dataset.picked ? Number(canvas.dataset.picked) : null;
 
     books.forEach((b, i) => {
       const lifted = active === i || picked === i;
@@ -272,7 +271,6 @@ export function mountShelf3D(
   });
 
   return {
-    setPicked: (i) => (picked = i),
     setHighlight: (i) => (highlight = i),
     dispose: () => {
       stop();

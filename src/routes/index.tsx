@@ -9,7 +9,7 @@ import { PlushFigure } from "~/components/three/PlushFigure";
 import { Shelf3D } from "~/components/three/Shelf3D";
 import { WishSky } from "~/components/home/WishSky";
 import { SearchIcon } from "~/components/Layout/Header";
-import { openCommandAgent } from "~/components/CommandAgent/events";
+import { useToggleCommandAgent } from "~/components/CommandAgent/CommandAgentProvider";
 import { formatPostDate } from "~/utils/format";
 
 export const Route = createFileRoute("/")({
@@ -28,6 +28,7 @@ const HERO_RIBBON = "M-40 690 C 260 560, 520 760, 820 640 S 1300 480, 1500 560";
 
 function Index() {
   const { posts } = Route.useLoaderData();
+  const toggleCommandAgent = useToggleCommandAgent();
 
   return (
     <>
@@ -154,7 +155,7 @@ function Index() {
           </p>
           <button
             type="button"
-            onClick={openCommandAgent}
+            onClick={toggleCommandAgent}
             className="flex min-h-16 w-full max-w-[620px] cursor-pointer items-center gap-3.5 rounded-[22px] border border-[rgba(190,205,255,.35)] bg-white/6 px-[22px] text-left font-sans text-[17px] text-moon-muted shadow-[0_0_40px_-8px_rgba(120,150,255,.5)] hover:bg-white/10"
           >
             <SearchIcon size={20} />

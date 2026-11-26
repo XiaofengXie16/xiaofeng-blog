@@ -1,20 +1,25 @@
-import { useEffect, useState } from "react";
+import { useState } from "react";
+
+function readProgress() {
+  const max = document.documentElement.scrollHeight - window.innerHeight;
+  return max > 0 ? Math.min(100, Math.max(0, (window.scrollY / max) * 100)) : 0;
+}
 
 /** Thin sky-colored bar at the top of the window showing how far you've read. */
 export function ReadingProgress() {
   const [progress, setProgress] = useState(0);
 
-  useEffect(() => {
+  // Follows the window's scroll for as long as the bar is mounted, at most once a frame.
+  const followScroll = () => {
     let frame = 0;
-    const update = () => {
-      frame = 0;
-      const max = document.documentElement.scrollHeight - window.innerHeight;
-      setProgress(max > 0 ? Math.min(100, Math.max(0, (window.scrollY / max) * 100)) : 0);
-    };
     const onScroll = () => {
-      if (!frame) frame = requestAnimationFrame(update);
+      if (frame) return;
+      frame = requestAnimationFrame(() => {
+        frame = 0;
+        setProgress(readProgress());
+      });
     };
-    update();
+    setProgress(readProgress());
     window.addEventListener("scroll", onScroll, { passive: true });
     window.addEventListener("resize", onScroll);
     return () => {
@@ -22,10 +27,11 @@ export function ReadingProgress() {
       window.removeEventListener("scroll", onScroll);
       window.removeEventListener("resize", onScroll);
     };
-  }, []);
+  };
 
   return (
     <div
+      ref={followScroll}
       role="progressbar"
       aria-label="Reading progress"
       aria-valuemin={0}

@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type KeyboardEvent } from "react";
+import { useRef, useState, type KeyboardEvent } from "react";
 import { useNavigate } from "@tanstack/react-router";
 import { useAsyncRateLimitedCallback } from "@tanstack/react-pacer";
 import { TOOLS } from "~/constants/tool";
@@ -32,7 +32,6 @@ export const CommandAgent = ({ isOpen, onClose }: { isOpen: boolean; onClose: ()
   const [selectedIndex, setSelectedIndex] = useState(0);
   const [messages, setMessages] = useState<ChatMessage[]>([]);
   const [isLoading, setIsLoading] = useState(false);
-  const dialogRef = useRef<HTMLDialogElement>(null);
   const inputRef = useRef<HTMLInputElement>(null);
   const nextMessageId = useRef(0);
   const navigate = useNavigate();
@@ -40,35 +39,24 @@ export const CommandAgent = ({ isOpen, onClose }: { isOpen: boolean; onClose: ()
   const results = searchItems(SEARCH_INDEX, query);
   const close = onClose;
 
-  // Drive the native top-layer dialog from `isOpen`. showModal() gives us the
-  // focus trap, inert background and ::backdrop for free. Each opening starts
-  // fresh: an empty search with no conversation.
-  useEffect(() => {
-    const dialog = dialogRef.current;
-    if (!dialog) return;
-    if (isOpen && !dialog.open) {
-      setMode("search");
-      setQuery("");
-      setSelectedIndex(0);
-      setMessages([]);
-      dialog.showModal();
-      // showModal() focuses the first focusable descendant (the mode toggle);
-      // the query input is what the user actually wants.
-      inputRef.current?.focus();
-    } else if (!isOpen && dialog.open) {
-      dialog.close();
-    }
-  }, [isOpen]);
+  // The dialog is only rendered while open, so this runs once per opening.
+  // showModal() gives us the focus trap, inert background and ::backdrop for
+  // free. Each opening starts fresh: an empty search with no conversation.
+  const openDialog = (dialog: HTMLDialogElement) => {
+    setMode("search");
+    setQuery("");
+    setSelectedIndex(0);
+    setMessages([]);
+    dialog.showModal();
+    // showModal() focuses the first focusable descendant (the mode toggle);
+    // the query input is what the user actually wants.
+    inputRef.current?.focus();
 
-  // Escape dismissal happens in the UA, outside React. Only `cancel` fires
-  // reliably here (a `close` listener never runs), and React's synthetic
-  // onCancel/onClose do not fire for <dialog> either — so bind natively.
-  // Cancelling the default keeps a single close path: state flips first, then
-  // the effect above closes the dialog. Without this, isOpen stays true after
-  // Escape and the next Cmd+K appears to do nothing.
-  useEffect(() => {
-    const dialog = dialogRef.current;
-    if (!dialog) return;
+    // Escape dismissal happens in the UA, outside React, and React's
+    // synthetic onCancel/onClose do not fire for <dialog>, so bind natively.
+    // Cancelling the default keeps a single close path: state flips first,
+    // then the dialog unmounts. Without this, isOpen stays true after Escape
+    // and the next Cmd+K appears to do nothing.
     const handleCancel = (event: Event) => {
       event.preventDefault();
       onClose();
@@ -79,16 +67,13 @@ export const CommandAgent = ({ isOpen, onClose }: { isOpen: boolean; onClose: ()
     return () => {
       dialog.removeEventListener("cancel", handleCancel);
       dialog.removeEventListener("close", handleClose);
+      // Closing before the element goes hands focus back to the trigger.
+      dialog.close();
     };
-  }, [onClose]);
+  };
 
   // A search with no results hands over to Ask AI after a short pause.
-  const noResults = mode === "search" && query.trim() !== "" && results.length === 0;
-  useEffect(() => {
-    if (!noResults) return;
-    const timer = setTimeout(() => setMode("ai"), 200);
-    return () => clearTimeout(timer);
-  }, [noResults]);
+  const handOverToAsk = () => setMode("ai");
 
   // Cap AI queries per visitor so a stuck Enter key or rapid retries can't
   // drain the Groq quota. Over the limit, the call resolves to undefined
@@ -126,10 +111,9 @@ export const CommandAgent = ({ isOpen, onClose }: { isOpen: boolean; onClose: ()
       );
     } catch {
       addMessage({ role: "assistant", content: "Connection error. Try again." });
-    } finally {
-      setIsLoading(false);
-      requestAnimationFrame(() => inputRef.current?.focus());
     }
+    setIsLoading(false);
+    requestAnimationFrame(() => inputRef.current?.focus());
   };
 
   const activate = async (item: SearchItem) => {
@@ -185,9 +169,11 @@ export const CommandAgent = ({ isOpen, onClose }: { isOpen: boolean; onClose: ()
       active ? "bg-moon text-night-soft" : "bg-transparent text-[#B9C4FF] hover:text-white"
     }`;
 
+  if (!isOpen) return null;
+
   return (
     <dialog
-      ref={dialogRef}
+      ref={openDialog}
       aria-label="Ask or search"
       className="m-0 h-full max-h-none w-full max-w-none bg-transparent p-0 text-moon backdrop:bg-[#06061A]/75 backdrop:backdrop-blur-md"
     >
@@ -253,6 +239,7 @@ export const CommandAgent = ({ isOpen, onClose }: { isOpen: boolean; onClose: ()
               selectedIndex={selectedIndex}
               onSelect={setSelectedIndex}
               onActivate={activate}
+              onNoResults={handOverToAsk}
             />
           ) : (
             <AskPanel messages={messages} isLoading={isLoading} onAsk={ask} onAction={runAction} />
