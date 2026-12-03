@@ -28,7 +28,7 @@
     "@tailwindcss/vite": "^4.3.5",
     "@tanstack/ai": "^1.11.0",
     "@tanstack/ai-groq": "^1.0.2",
-    "@tanstack/react-hotkeys": "^0.29.6",
+    "@tanstack/react-hotkeys": "^0.29.7",
     "@tanstack/react-pacer": "^0.24.1",
     "@tanstack/react-router": "^1.170.46",
     "@tanstack/react-start": "^1.170.0",
@@ -50,12 +50,12 @@
     "@types/react": "^19.3.3",
     "@types/react-dom": "^19.3.0",
     "@types/three": "^0.187.0",
-    "@vitejs/plugin-react": "^6.3.0",
+    "@vitejs/plugin-react": "^6.3.1",
     "oxc-transform-react": "^0.158.0",
     "oxlint": "^1.96.0",
     "oxlint-tsgolint": "^7.0.2009",
     "typescript": "^7.0.2",
-    "vite": "^8.4.0"
+    "vite": "^8.4.1"
   },
   "engines": {
     "node": ">=24.0.0"
