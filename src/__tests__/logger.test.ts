@@ -1,4 +1,4 @@
-import { afterEach, describe, expect, it, vi } from "vite-plus/test";
+import { afterEach, describe, expect, it, mock, spyOn } from "bun:test";
 import { logError, logInfo } from "../utils/logger";
 
 const parseLine = (spy: { mock: { calls: unknown[][] } }, call = 0): Record<string, unknown> =>
@@ -6,11 +6,11 @@ const parseLine = (spy: { mock: { calls: unknown[][] } }, call = 0): Record<stri
 
 describe("logger", () => {
   afterEach(() => {
-    vi.restoreAllMocks();
+    mock.restore();
   });
 
   it("emits one JSON line carrying the event name and its fields", () => {
-    const spy = vi.spyOn(console, "info").mockImplementation(() => {});
+    const spy = spyOn(console, "info").mockImplementation(() => {});
 
     logInfo("ai.ask", { model: "openai/gpt-oss-20b", outcome: "ok", durationMs: 42 });
 
@@ -27,7 +27,7 @@ describe("logger", () => {
   });
 
   it("attaches an Error object as named error fields", () => {
-    const spy = vi.spyOn(console, "error").mockImplementation(() => {});
+    const spy = spyOn(console, "error").mockImplementation(() => {});
 
     logError("ai.ask", { outcome: "error" }, new Error("groq 503"));
 
@@ -42,7 +42,7 @@ describe("logger", () => {
   });
 
   it("keeps a string throwable verbatim", () => {
-    const spy = vi.spyOn(console, "error").mockImplementation(() => {});
+    const spy = spyOn(console, "error").mockImplementation(() => {});
 
     logError("ai.ask", {}, "plain failure");
 
@@ -50,7 +50,7 @@ describe("logger", () => {
   });
 
   it("serializes a non-Error object throwable instead of stringifying it", () => {
-    const spy = vi.spyOn(console, "error").mockImplementation(() => {});
+    const spy = spyOn(console, "error").mockImplementation(() => {});
 
     logError("ai.ask", {}, { status: 503, code: "unavailable" });
 
@@ -61,7 +61,7 @@ describe("logger", () => {
   });
 
   it("omits error fields when no error is passed", () => {
-    const spy = vi.spyOn(console, "error").mockImplementation(() => {});
+    const spy = spyOn(console, "error").mockImplementation(() => {});
 
     logError("ai.ask", { outcome: "unconfigured" });
 
@@ -71,7 +71,7 @@ describe("logger", () => {
   });
 
   it("never throws when a field cannot be serialized", () => {
-    const spy = vi.spyOn(console, "info").mockImplementation(() => {});
+    const spy = spyOn(console, "info").mockImplementation(() => {});
     const circular: Record<string, unknown> = {};
     circular.self = circular;
 
