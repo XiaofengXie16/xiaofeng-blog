@@ -11,3 +11,6 @@ node_modules
 dist/
 .output/
 coverage/
+
+# Keep old coding-session logs and local settings out of Git.
+/.entire/
