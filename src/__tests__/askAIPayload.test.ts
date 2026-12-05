@@ -1,4 +1,4 @@
-import { describe, it, expect } from "vite-plus/test";
+import { describe, expect, it } from "bun:test";
 import { buildAskAIHistory } from "../components/CommandAgent/askAIPayload";
 
 describe("buildAskAIHistory", () => {
