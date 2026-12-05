@@ -1,8 +1,12 @@
 import { Outlet, createRootRoute, HeadContent, Scripts } from "@tanstack/react-router";
 import { TanStackRouterDevtools } from "@tanstack/react-router-devtools";
-import stylesheet from "../tailwind.css?url";
-import { getRouter } from "../router";
-import { Layout } from "../components/Layout/Layout";
+import stylesheet from "~/tailwind.css?url";
+import sansFont from "@fontsource-variable/instrument-sans/files/instrument-sans-latin-wght-normal.woff2?url";
+import handFont from "@fontsource-variable/caveat/files/caveat-latin-wght-normal.woff2?url";
+import { getRouter } from "~/router";
+import { Layout } from "~/components/Layout/Layout";
+import { NotFound } from "~/components/NotFound";
+import { SkyMessage, pillButtonClass } from "~/components/design/SkyMessage";
 import { SITE_DESCRIPTION, SITE_TITLE, pageMeta } from "~/constants/site";
 
 declare module "@tanstack/react-router" {
@@ -24,73 +28,63 @@ export const Route = createRootRoute({
     links: [
       { rel: "stylesheet", href: stylesheet },
       { rel: "alternate", type: "application/rss+xml", title: SITE_TITLE, href: "/rss.xml" },
-      { rel: "preconnect", href: "https://fonts.googleapis.com" },
-      { rel: "preconnect", href: "https://fonts.gstatic.com", crossOrigin: "anonymous" },
-      {
-        href: "https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap",
-        rel: "stylesheet",
-      },
+      // The hero's two faces are needed for the first paint on every page;
+      // preloading them starts the download alongside the stylesheet instead
+      // of after it. They resolve to the same hashed files the CSS uses.
+      ...[sansFont, handFont].map((href) => ({
+        rel: "preload",
+        href,
+        as: "font",
+        type: "font/woff2",
+        crossOrigin: "anonymous" as const,
+      })),
     ],
   }),
   errorComponent: ErrorBoundary,
+  notFoundComponent: NotFound,
   component: RootLayout,
 });
 
 function ErrorBoundary({ error }: { error: unknown }) {
-  // Log error to console in development
-  if (process.env.NODE_ENV === "development") {
-    console.error("ErrorBoundary caught an error:", error);
-  }
+  const isDev = process.env.NODE_ENV === "development";
+  if (isDev) console.error("ErrorBoundary caught an error:", error);
 
-  const getErrorMessage = (error: unknown): string => {
-    if (error instanceof Error) {
-      return error.message;
-    }
-    if (typeof error === "string") {
-      return error;
-    }
-    return "An unexpected error occurred. Don't worry, it happens!";
-  };
+  const message =
+    error instanceof Error
+      ? error.message
+      : typeof error === "string"
+        ? error
+        : "An unexpected error occurred. Don't worry, it happens!";
+  const stack = isDev && error instanceof Error ? error.stack : undefined;
 
-  const getErrorStack = (error: unknown): string | null => {
-    if (error instanceof Error && process.env.NODE_ENV === "development") {
-      return error.stack ?? null;
-    }
-    return null;
-  };
-
-  const errorMessage = getErrorMessage(error);
-  const errorStack = getErrorStack(error);
-
+  // The error replaces the whole document (no layout), so it renders its own shell.
   return (
-    <html lang="en" className="h-full bg-background text-text-main">
+    <html lang="en">
       <head>
         <title>Oh no!</title>
         <HeadContent />
       </head>
-      <body className="flex justify-center items-center min-h-screen">
-        <div className="relative p-8 max-w-xl mx-4 text-center">
-          <h1 className="text-3xl font-bold text-primary mb-6 max-w-full">
-            Oops! Something went wrong...
-          </h1>
-          <p className="text-lg text-text-muted mb-6">{errorMessage}</p>
-
-          {errorStack && (
-            <details className="mb-6">
-              <summary className="cursor-pointer text-text-main mb-2">Show Error Details</summary>
-              <pre className="bg-surface p-4 rounded-lg text-sm text-text-muted overflow-x-auto max-h-32 border border-surface-hover animate-fade-in text-left">
-                {errorStack}
+      <body className="font-sans text-ink">
+        <SkyMessage
+          kicker="a cloud got in the way"
+          title="Something went wrong"
+          className="flex min-h-screen items-center justify-center pt-32"
+          action={
+            <a href="/" className={pillButtonClass}>
+              Take me home
+            </a>
+          }
+        >
+          <p className="m-0 text-lg text-ink-soft">{message}</p>
+          {stack && (
+            <details className="w-full text-left">
+              <summary className="cursor-pointer text-ink">Show error details</summary>
+              <pre className="mt-2 max-h-32 overflow-x-auto rounded-2xl bg-[#14152E] p-4 text-sm text-[#DCE2FF]">
+                {stack}
               </pre>
             </details>
           )}
-
-          <a
-            href="/"
-            className="inline-block bg-primary text-white text-sm font-semibold py-3 px-8 rounded-full shadow-lg transition-transform transform hover:scale-105 hover:shadow-xl animate-fade-in"
-          >
-            Take me Home
-          </a>
-        </div>
+        </SkyMessage>
         <Scripts />
       </body>
     </html>

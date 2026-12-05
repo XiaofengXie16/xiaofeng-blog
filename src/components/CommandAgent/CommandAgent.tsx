@@ -1,598 +1,260 @@
-import { useState, useEffect, useRef } from "react";
+import { useRef, useState, type KeyboardEvent } from "react";
 import { useNavigate } from "@tanstack/react-router";
+import { useAsyncRateLimitedCallback } from "@tanstack/react-pacer";
 import { TOOLS } from "~/constants/tool";
 import { BOOKS } from "~/constants/book";
-import { askAI } from "~/server/ai.functions";
+import { PAGES } from "~/constants/pages";
 import { AI_MODEL_LABEL } from "~/constants/ai";
+import { askAI } from "~/server/ai.functions";
+import type { AskAIInput, AssistantAction } from "~/server/assistant";
+import { buildSearchIndex, searchItems, type SearchItem } from "~/utils/search";
+import { SearchIcon } from "~/components/Layout/Header";
+import { AskPanel, type ChatMessage } from "./AskPanel";
+import { SearchResults } from "./SearchResults";
 
-type ResultItem = {
-  type: "navigate" | "tool" | "book" | "ai-action";
-  label: string;
-  description: string;
-  action: () => void;
-  icon: string;
-};
+const AI_RATE_LIMIT = 5;
+const AI_RATE_WINDOW_MS = 60_000;
+/** Turns of context sent with each question. */
+const HISTORY_TURNS = 6;
 
-type ChatMessage = {
-  role: "user" | "assistant";
-  content: string;
-  actions?: Array<{ type: string; path?: string; url?: string; label?: string }>;
-};
+// Site content only changes at build time, so the index is built once.
+const SEARCH_INDEX = buildSearchIndex({ pages: PAGES, tools: TOOLS, books: BOOKS });
 
-function fuzzyMatch(query: string, target: string): number {
-  const q = query.toLowerCase();
-  const t = target.toLowerCase();
-  if (t.includes(q)) return 100 + (q.length / t.length) * 50;
-  const words = t.split(/\s+/);
-  if (words.some((w) => w.startsWith(q))) return 80;
-  let qi = 0;
-  let score = 0;
-  for (let ti = 0; ti < t.length && qi < q.length; ti++) {
-    if (t[ti] === q[qi]) {
-      score += 10;
-      qi++;
-    }
-  }
-  return qi === q.length ? score : 0;
-}
+const openExternal = (url: string) => window.open(url, "_blank", "noopener,noreferrer");
 
-export const CommandAgent = () => {
-  const [isOpen, setIsOpen] = useState(false);
+/**
+ * The ⌘K palette: fuzzy search over pages, tools and books, and an Ask AI
+ * mode backed by the site assistant. Rendered once in the layout.
+ */
+export const CommandAgent = ({ isOpen, onClose }: { isOpen: boolean; onClose: () => void }) => {
+  const [mode, setMode] = useState<"search" | "ai">("search");
   const [query, setQuery] = useState("");
   const [selectedIndex, setSelectedIndex] = useState(0);
-  const [mode, setMode] = useState<"search" | "ai">("search");
-  const [chatHistory, setChatHistory] = useState<ChatMessage[]>([]);
+  const [messages, setMessages] = useState<ChatMessage[]>([]);
   const [isLoading, setIsLoading] = useState(false);
-  const [cursorVisible, setCursorVisible] = useState(true);
-  const dialogRef = useRef<HTMLDialogElement>(null);
   const inputRef = useRef<HTMLInputElement>(null);
-  const resultsRef = useRef<HTMLDivElement>(null);
-  const chatRef = useRef<HTMLDivElement>(null);
+  const nextMessageId = useRef(0);
   const navigate = useNavigate();
 
-  // Drive the native top-layer dialog from `isOpen`. showModal() gives us the
-  // focus trap, inert background and ::backdrop for free.
-  useEffect(() => {
-    const dialog = dialogRef.current;
-    if (!dialog) return;
-    if (isOpen && !dialog.open) {
-      dialog.showModal();
-      // showModal() focuses the first focusable descendant (the mode toggle);
-      // the query input is what the user actually wants.
-      inputRef.current?.focus();
-    } else if (!isOpen && dialog.open) {
-      dialog.close();
-    }
-  }, [isOpen]);
+  const results = searchItems(SEARCH_INDEX, query);
+  const close = onClose;
 
-  // Escape dismissal happens in the UA, outside React. Only `cancel` fires
-  // reliably here (a `close` listener never runs), and React's synthetic
-  // onCancel/onClose do not fire for <dialog> either — so bind natively.
-  // Cancelling the default keeps a single close path: state flips first, then
-  // the effect above closes the dialog. Without this, isOpen stays true after
-  // Escape and the next Cmd+K appears to do nothing.
-  useEffect(() => {
-    const dialog = dialogRef.current;
-    if (!dialog) return;
+  // The dialog is only rendered while open, so this runs once per opening.
+  // showModal() gives us the focus trap, inert background and ::backdrop for
+  // free. Each opening starts fresh: an empty search with no conversation.
+  const openDialog = (dialog: HTMLDialogElement) => {
+    setMode("search");
+    setQuery("");
+    setSelectedIndex(0);
+    setMessages([]);
+    dialog.showModal();
+    // showModal() focuses the first focusable descendant (the mode toggle);
+    // the query input is what the user actually wants.
+    inputRef.current?.focus();
+
+    // Escape dismissal happens in the UA, outside React, and React's
+    // synthetic onCancel/onClose do not fire for <dialog>, so bind natively.
+    // Cancelling the default keeps a single close path: state flips first,
+    // then the dialog unmounts. Without this, isOpen stays true after Escape
+    // and the next Cmd+K appears to do nothing.
     const handleCancel = (event: Event) => {
       event.preventDefault();
-      setIsOpen(false);
+      onClose();
     };
-    const handleClose = () => setIsOpen(false);
+    const handleClose = () => onClose();
     dialog.addEventListener("cancel", handleCancel);
     dialog.addEventListener("close", handleClose);
     return () => {
       dialog.removeEventListener("cancel", handleCancel);
       dialog.removeEventListener("close", handleClose);
+      // Closing before the element goes hands focus back to the trigger.
+      dialog.close();
     };
-  }, []);
-
-  // Cursor blink — only when modal is open
-  useEffect(() => {
-    if (!isOpen) return;
-    const interval = setInterval(() => setCursorVisible((v) => !v), 530);
-    return () => clearInterval(interval);
-  }, [isOpen]);
-
-  // Keyboard shortcut and custom event to open
-  useEffect(() => {
-    const handleKeyDown = (e: KeyboardEvent) => {
-      if ((e.metaKey || e.ctrlKey) && e.key === "k") {
-        e.preventDefault();
-        setIsOpen((prev) => !prev);
-      }
-    };
-    const handleToggle = () => setIsOpen((prev) => !prev);
-    window.addEventListener("keydown", handleKeyDown);
-    window.addEventListener("toggle-command-agent", handleToggle);
-    return () => {
-      window.removeEventListener("keydown", handleKeyDown);
-      window.removeEventListener("toggle-command-agent", handleToggle);
-    };
-  }, []);
-
-  // Focus input when opened
-  useEffect(() => {
-    if (isOpen) {
-      setQuery("");
-      setSelectedIndex(0);
-      requestAnimationFrame(() => inputRef.current?.focus());
-    } else {
-      // Reset state when closed
-      setMode("search");
-      setChatHistory([]);
-    }
-  }, [isOpen]);
-
-  // Scroll chat to bottom
-  useEffect(() => {
-    if (chatRef.current) {
-      chatRef.current.scrollTop = chatRef.current.scrollHeight;
-    }
-  }, [chatHistory]);
-
-  const close = () => {
-    setIsOpen(false);
   };
 
-  const handleAction = async (action: {
-    type: string;
-    path?: string;
-    url?: string;
-    label?: string;
-  }) => {
-    if (action.type === "navigate" && action.path) {
-      await navigate({ to: action.path });
-      close();
-    } else if (action.type === "open" && action.url) {
-      window.open(action.url, "_blank", "noopener,noreferrer");
-    }
-  };
+  // A search with no results hands over to Ask AI after a short pause.
+  const handOverToAsk = () => setMode("ai");
 
-  const sendAIQuery = async (userQuery: string) => {
-    if (!userQuery.trim() || isLoading) return;
+  // Cap AI queries per visitor so a stuck Enter key or rapid retries can't
+  // drain the Groq quota. Over the limit, the call resolves to undefined
+  // without hitting the server. Client-side only: a UX guard, not abuse
+  // protection.
+  const rateLimitedAskAI = useAsyncRateLimitedCallback((data: AskAIInput) => askAI({ data }), {
+    limit: AI_RATE_LIMIT,
+    window: AI_RATE_WINDOW_MS,
+    windowType: "sliding",
+  });
 
-    // `chatHistory` from this render is current: every caller is an event
-    // handler recreated each render, so there is no stale-closure risk and
-    // no need to mirror state into a ref during render.
-    const newHistory: ChatMessage[] = [...chatHistory, { role: "user", content: userQuery }];
-    setChatHistory(newHistory);
+  const addMessage = (message: Omit<ChatMessage, "id">) =>
+    setMessages((prev) => [...prev, { ...message, id: nextMessageId.current++ }]);
+
+  const ask = async (question: string) => {
+    if (!question.trim() || isLoading) return;
+    // `messages` from this render is current: every caller is an event
+    // handler recreated each render, so there is no stale-closure risk.
+    const history = [...messages, { role: "user" as const, content: question }]
+      .slice(-HISTORY_TURNS)
+      .map(({ role, content }) => ({ role, content }));
+    addMessage({ role: "user", content: question });
     setQuery("");
     setIsLoading(true);
 
     try {
-      const result = await askAI({
-        data: {
-          query: userQuery,
-          history: newHistory.slice(-6).map((m) => ({
-            role: m.role,
-            content: m.content,
-          })),
-        },
-      });
-
-      setChatHistory((prev) => [
-        ...prev,
-        {
-          role: "assistant",
-          content: result.response,
-          actions: result.actions,
-        },
-      ]);
+      const reply = await rateLimitedAskAI({ query: question, history });
+      addMessage(
+        reply
+          ? { role: "assistant", content: reply.response, actions: reply.actions }
+          : {
+              role: "assistant",
+              content: `RATE_LIMITED: max ${AI_RATE_LIMIT} queries per minute. Try again shortly.`,
+            },
+      );
     } catch {
-      setChatHistory((prev) => [
-        ...prev,
-        { role: "assistant", content: "Connection error. Try again." },
-      ]);
-    } finally {
-      setIsLoading(false);
-      requestAnimationFrame(() => inputRef.current?.focus());
+      addMessage({ role: "assistant", content: "Connection error. Try again." });
+    }
+    setIsLoading(false);
+    requestAnimationFrame(() => inputRef.current?.focus());
+  };
+
+  const activate = async (item: SearchItem) => {
+    if (item.to !== undefined) await navigate({ to: item.to });
+    else openExternal(item.href);
+    close();
+  };
+
+  const runAction = async (action: AssistantAction) => {
+    if (action.type === "navigate" && action.path) {
+      await navigate({ to: action.path });
+      close();
+    } else if (action.type === "open" && action.url) {
+      openExternal(action.url);
     }
   };
 
-  // Build search index
-  const allItems: ResultItem[] = (() => {
-    const items: ResultItem[] = [];
-
-    const pages = [
-      { path: "/", label: "HOME", desc: "Go to the landing page" },
-      { path: "/blog", label: "BLOG", desc: "Browse all blog posts" },
-      { path: "/reading-list", label: "READING LIST", desc: "Books and reading recommendations" },
-      { path: "/tool", label: "TOOLS", desc: "Developer tools and utilities" },
-    ];
-    for (const page of pages) {
-      items.push({
-        type: "navigate",
-        label: page.label,
-        description: page.desc,
-        icon: ">_",
-        action: async () => {
-          await navigate({ to: page.path });
-          close();
-        },
-      });
-    }
-
-    for (const tool of TOOLS) {
-      items.push({
-        type: "tool",
-        label: tool.name,
-        description: tool.description.slice(0, 120) + (tool.description.length > 120 ? "..." : ""),
-        icon: "[]",
-        action: () => {
-          window.open(tool.link, "_blank", "noopener,noreferrer");
-          close();
-        },
-      });
-    }
-
-    for (const book of BOOKS) {
-      items.push({
-        type: "book",
-        label: book.name,
-        description: "From the reading list",
-        icon: "{}",
-        action: () => {
-          window.open(book.link, "_blank", "noopener,noreferrer");
-          close();
-        },
-      });
-    }
-
-    return items;
-  })();
-
-  // Filter and sort results
-  const results = (() => {
-    if (!query.trim()) {
-      return allItems.filter((item) => item.type === "navigate");
-    }
-    return allItems
-      .map((item) => ({
-        item,
-        score: Math.max(fuzzyMatch(query, item.label), fuzzyMatch(query, item.description) * 0.6),
-      }))
-      .filter(({ score }) => score > 0)
-      .sort((a, b) => b.score - a.score)
-      .slice(0, 12)
-      .map(({ item }) => item);
-  })();
-
-  // Auto-switch to AI mode when search has no results
-  const autoSwitchTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
-
-  useEffect(() => {
-    if (autoSwitchTimerRef.current) {
-      clearTimeout(autoSwitchTimerRef.current);
-      autoSwitchTimerRef.current = null;
-    }
-
-    if (mode === "search" && query.trim() && results.length === 0) {
-      autoSwitchTimerRef.current = setTimeout(() => {
-        setMode("ai");
-      }, 200);
-    }
-
-    return () => {
-      if (autoSwitchTimerRef.current) {
-        clearTimeout(autoSwitchTimerRef.current);
-      }
-    };
-  }, [mode, query, results.length]);
-
-  useEffect(() => {
+  const switchMode = (next: "search" | "ai") => {
+    setMode(next);
     setSelectedIndex(0);
-  }, [results.length, query]);
+  };
 
-  useEffect(() => {
-    if (resultsRef.current) {
-      const selected = resultsRef.current.children[selectedIndex] as HTMLElement;
-      selected?.scrollIntoView({ block: "nearest" });
-    }
-  }, [selectedIndex]);
-
-  const handleInputKeyDown = async (e: React.KeyboardEvent) => {
-    // Tab to switch modes
+  const handleKeyDown = async (e: KeyboardEvent<HTMLInputElement>) => {
     if (e.key === "Tab") {
       e.preventDefault();
-      setMode((m) => (m === "search" ? "ai" : "search"));
+      switchMode(mode === "search" ? "ai" : "search");
       return;
     }
 
     if (mode === "ai") {
       if (e.key === "Enter" && !e.shiftKey) {
         e.preventDefault();
-        await sendAIQuery(query);
+        await ask(query);
       }
       return;
     }
 
-    // Search mode keyboard nav
+    const selected = results[selectedIndex];
     if (e.key === "ArrowDown") {
       e.preventDefault();
       setSelectedIndex((i) => Math.min(i + 1, results.length - 1));
     } else if (e.key === "ArrowUp") {
       e.preventDefault();
       setSelectedIndex((i) => Math.max(i - 1, 0));
-    } else if (e.key === "Enter" && results[selectedIndex]) {
+    } else if (e.key === "Enter" && selected) {
       e.preventDefault();
-      results[selectedIndex].action();
+      await activate(selected);
     }
   };
 
-  const typeLabels: Record<string, string> = {
-    navigate: "NAV",
-    tool: "TOOL",
-    book: "BOOK",
-    "ai-action": "AI",
-  };
+  const tabClass = (active: boolean) =>
+    `min-h-9 cursor-pointer rounded-full border-0 px-3.5 font-sans text-[13px] font-medium transition-colors ${
+      active ? "bg-moon text-night-soft" : "bg-transparent text-[#B9C4FF] hover:text-white"
+    }`;
 
-  const typeColors: Record<string, string> = {
-    navigate: "text-primary",
-    tool: "text-secondary",
-    book: "text-neon-yellow",
-    "ai-action": "text-neon-green",
-  };
+  if (!isOpen) return null;
 
   return (
     <dialog
-      ref={dialogRef}
-      aria-label="Command agent"
-      className="m-0 max-w-none max-h-none w-full h-full bg-transparent p-0 text-text-main backdrop:bg-black/70 backdrop:backdrop-blur-md"
+      ref={openDialog}
+      aria-label="Ask or search"
+      className="m-0 h-full max-h-none w-full max-w-none bg-transparent p-0 text-moon backdrop:bg-[#06061A]/75 backdrop:backdrop-blur-md"
     >
       {/* Clicking the empty area outside the panel dismisses. */}
       <div
-        className="flex items-start justify-center w-full h-full pt-[12vh]"
+        className="flex h-full w-full items-start justify-center pt-[12vh]"
         onMouseDown={(e) => {
           if (e.target === e.currentTarget) close();
         }}
       >
-        {/* Modal */}
-        <div className="relative w-full max-w-2xl mx-4 animate-scale-in">
-          <div className="absolute -inset-px bg-linear-to-r from-primary/50 via-secondary/30 to-primary/50 opacity-60 blur-[1px]" />
-
-          <div className="relative bg-background border border-primary/20 overflow-hidden">
-            {/* Header bar */}
-            <div className="flex items-center gap-2 px-4 py-2 border-b border-primary/10 bg-surface/50">
-              <span className="terminal-text text-xs text-primary/50">SYSTEM</span>
-              <span className="terminal-text text-xs text-text-muted">//</span>
-              <span className="terminal-text text-xs text-text-muted">COMMAND_AGENT v2.0</span>
-              <div className="ml-auto flex items-center gap-3">
-                {/* Mode toggle */}
-                <div className="flex items-center border border-white/10">
-                  <button
-                    type="button"
-                    onClick={() => setMode("search")}
-                    className={`terminal-text text-[10px] px-2 py-1 transition-all ${
-                      mode === "search"
-                        ? "bg-primary/20 text-primary"
-                        : "text-text-muted hover:text-primary"
-                    }`}
-                  >
-                    SEARCH
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => setMode("ai")}
-                    className={`terminal-text text-[10px] px-2 py-1 transition-all ${
-                      mode === "ai"
-                        ? "bg-neon-green/20 text-neon-green"
-                        : "text-text-muted hover:text-neon-green"
-                    }`}
-                  >
-                    AI
-                  </button>
-                </div>
-                <span className="status-dot w-1.5! h-1.5!" />
-              </div>
-            </div>
-
-            {/* Content area */}
-            {mode === "search" ? (
-              /* Search results */
-              <div ref={resultsRef} className="max-h-[50vh] overflow-y-auto">
-                {results.length === 0 && query.trim() && (
-                  <div className="px-4 py-8 text-center">
-                    <p className="terminal-text text-sm text-text-muted">NO_MATCH_FOUND</p>
-                    <p className="terminal-text text-xs text-neon-green/60 mt-3 animate-pulse">
-                      Switching to AI mode...
-                    </p>
-                  </div>
-                )}
-
-                {results.map((item, index) => (
-                  <button
-                    type="button"
-                    key={`${item.type}-${item.label}`}
-                    className={`w-full flex items-center gap-3 px-4 py-3 text-left transition-all group ${
-                      index === selectedIndex
-                        ? "bg-primary/10 border-l-2 border-l-primary"
-                        : "border-l-2 border-l-transparent hover:bg-surface-hover/50"
-                    }`}
-                    onClick={item.action}
-                    onMouseEnter={() => setSelectedIndex(index)}
-                  >
-                    <span
-                      className={`terminal-text text-xs ${typeColors[item.type]} shrink-0 w-5 text-center opacity-70`}
-                    >
-                      {item.icon}
-                    </span>
-                    <div className="flex-1 min-w-0">
-                      <div className="flex items-center gap-2">
-                        <span
-                          className={`terminal-text text-sm ${
-                            index === selectedIndex ? "text-primary" : "text-text-main"
-                          } transition-colors truncate`}
-                        >
-                          {item.label}
-                        </span>
-                        <span
-                          className={`terminal-text text-[10px] ${typeColors[item.type]} opacity-60 shrink-0`}
-                        >
-                          [{typeLabels[item.type]}]
-                        </span>
-                      </div>
-                      <p className="terminal-text text-xs text-text-muted/60 truncate mt-0.5">
-                        {item.description}
-                      </p>
-                    </div>
-                    <span
-                      className={`terminal-text text-xs text-primary transition-opacity ${
-                        index === selectedIndex ? "opacity-100" : "opacity-0"
-                      }`}
-                    >
-                      &#x2192;
-                    </span>
-                  </button>
-                ))}
-              </div>
-            ) : (
-              /* AI chat */
-              <div ref={chatRef} className="max-h-[50vh] overflow-y-auto">
-                {chatHistory.length === 0 && !isLoading && (
-                  <div className="px-4 py-6">
-                    <p className="terminal-text text-xs text-text-muted/60 mb-4">
-                      &gt; AI_AGENT_READY // Ask about tools, books, blog posts, or anything about
-                      this site
-                    </p>
-                    <div className="flex flex-wrap gap-2">
-                      {[
-                        "What tools do you recommend for terminal?",
-                        "Tell me about the blog posts",
-                        "What books should I read as an engineer?",
-                        "What is this site about?",
-                      ].map((suggestion) => (
-                        <button
-                          key={suggestion}
-                          type="button"
-                          onClick={async () => {
-                            setQuery(suggestion);
-                            await sendAIQuery(suggestion);
-                          }}
-                          className="terminal-text text-[11px] text-text-muted px-3 py-1.5 border border-white/10 hover:border-neon-green/30 hover:text-neon-green hover:bg-neon-green/5 transition-all"
-                        >
-                          {suggestion}
-                        </button>
-                      ))}
-                    </div>
-                  </div>
-                )}
-
-                {chatHistory.map((msg, i) => (
-                  <div
-                    key={i}
-                    className={`px-4 py-3 ${msg.role === "user" ? "border-l-2 border-l-primary/30" : "border-l-2 border-l-neon-green/30 bg-surface/30"}`}
-                  >
-                    <div className="flex items-center gap-2 mb-1">
-                      <span
-                        className={`terminal-text text-[10px] ${msg.role === "user" ? "text-primary" : "text-neon-green"}`}
-                      >
-                        {msg.role === "user" ? "YOU" : "AGENT"}
-                      </span>
-                    </div>
-                    <p className="terminal-text text-sm text-text-main leading-relaxed">
-                      {msg.content}
-                    </p>
-
-                    {/* Action buttons from AI */}
-                    {msg.actions && msg.actions.length > 0 && (
-                      <div className="flex flex-wrap gap-2 mt-3">
-                        {msg.actions.map((action, j) => (
-                          <button
-                            key={j}
-                            type="button"
-                            onClick={() => handleAction(action)}
-                            className="terminal-text text-xs text-neon-green px-3 py-1.5 border border-neon-green/30 hover:bg-neon-green/10 hover:border-neon-green/60 transition-all flex items-center gap-2"
-                          >
-                            <span>{action.type === "navigate" ? ">_" : "[]"}</span>
-                            <span>{action.label || action.path || action.url}</span>
-                          </button>
-                        ))}
-                      </div>
-                    )}
-                  </div>
-                ))}
-
-                {isLoading && (
-                  <div className="px-4 py-3 border-l-2 border-l-neon-green/30 bg-surface/30">
-                    <div className="flex items-center gap-2">
-                      <span className="terminal-text text-[10px] text-neon-green">AGENT</span>
-                    </div>
-                    <p className="terminal-text text-sm text-text-muted animate-pulse mt-1">
-                      Processing query...
-                    </p>
-                  </div>
-                )}
-              </div>
-            )}
-
-            {/* Input area */}
-            <div className="flex items-center gap-3 px-4 py-4 border-t border-primary/10">
-              <span
-                className={`terminal-text text-sm shrink-0 ${mode === "ai" ? "text-neon-green" : "text-primary"}`}
+        <div className="glass-night relative mx-4 w-full max-w-[680px] overflow-hidden rounded-[28px] font-sans">
+          <div className="flex items-center gap-3.5 border-b border-[rgba(180,195,255,.16)] px-5 py-4 text-[#B9C4FF]">
+            <SearchIcon size={20} />
+            <input
+              ref={inputRef}
+              type="text"
+              value={query}
+              onChange={(e) => {
+                setQuery(e.target.value);
+                setSelectedIndex(0);
+              }}
+              onKeyDown={handleKeyDown}
+              aria-label={mode === "ai" ? "Ask a question" : "Search the site"}
+              placeholder={
+                mode === "ai"
+                  ? "Ask anything about this site…"
+                  : "Search posts, books, tools — or press Tab to ask"
+              }
+              className="min-h-11 min-w-0 flex-1 border-0 bg-transparent font-sans text-lg text-white outline-none placeholder:text-[#8E94C4]"
+              autoComplete="off"
+              spellCheck={false}
+            />
+            <div
+              role="tablist"
+              aria-label="Mode"
+              className="flex gap-1 rounded-full bg-white/6 p-1"
+            >
+              <button
+                type="button"
+                role="tab"
+                aria-selected={mode === "search"}
+                onClick={() => switchMode("search")}
+                className={tabClass(mode === "search")}
               >
-                {mode === "ai" ? (cursorVisible ? "?" : "\u00A0") : cursorVisible ? ">" : "\u00A0"}
-              </span>
-              <input
-                ref={inputRef}
-                type="text"
-                value={query}
-                onChange={(e) => setQuery(e.target.value)}
-                onKeyDown={handleInputKeyDown}
-                placeholder={
-                  mode === "ai"
-                    ? "Ask me anything about this site..."
-                    : "Type a command or search..."
-                }
-                className="flex-1 bg-transparent text-text-main terminal-text text-sm outline-none placeholder:text-text-muted/50"
-                autoComplete="off"
-                spellCheck={false}
-              />
-              {query && (
-                <button
-                  type="button"
-                  onClick={() => setQuery("")}
-                  className="terminal-text text-xs text-text-muted hover:text-primary transition-colors"
-                >
-                  CLEAR
-                </button>
-              )}
-            </div>
-
-            {/* Footer */}
-            <div className="flex items-center justify-between px-4 py-2 border-t border-primary/10 bg-surface/30">
-              <div className="flex items-center gap-3">
-                <span className="terminal-text text-[10px] text-text-muted/50">
-                  <kbd className="px-1 py-0.5 border border-white/10 bg-white/5">tab</kbd>{" "}
-                  {mode === "search" ? "AI mode" : "search"}
-                </span>
-                {mode === "search" ? (
-                  <>
-                    <span className="terminal-text text-[10px] text-text-muted/50">
-                      <kbd className="px-1 py-0.5 border border-white/10 bg-white/5">↑↓</kbd>{" "}
-                      navigate
-                    </span>
-                    <span className="terminal-text text-[10px] text-text-muted/50">
-                      <kbd className="px-1 py-0.5 border border-white/10 bg-white/5">↵</kbd> select
-                    </span>
-                  </>
-                ) : (
-                  <span className="terminal-text text-[10px] text-text-muted/50">
-                    <kbd className="px-1 py-0.5 border border-white/10 bg-white/5">↵</kbd> send
-                  </span>
-                )}
-                <span className="terminal-text text-[10px] text-text-muted/50">
-                  <kbd className="px-1 py-0.5 border border-white/10 bg-white/5">esc</kbd> close
-                </span>
-              </div>
-              <span
-                className={`terminal-text text-[10px] ${mode === "ai" ? "text-neon-green/40" : "text-text-muted/40"}`}
+                Search
+              </button>
+              <button
+                type="button"
+                role="tab"
+                aria-selected={mode === "ai"}
+                onClick={() => switchMode("ai")}
+                className={tabClass(mode === "ai")}
               >
-                {mode === "ai"
-                  ? AI_MODEL_LABEL
-                  : `${results.length} result${results.length !== 1 ? "s" : ""}`}
-              </span>
+                Ask AI
+              </button>
             </div>
+          </div>
+
+          {mode === "search" ? (
+            <SearchResults
+              results={results}
+              query={query}
+              selectedIndex={selectedIndex}
+              onSelect={setSelectedIndex}
+              onActivate={activate}
+              onNoResults={handOverToAsk}
+            />
+          ) : (
+            <AskPanel messages={messages} isLoading={isLoading} onAsk={ask} onAction={runAction} />
+          )}
+
+          <div className="flex flex-wrap items-center justify-between gap-3 border-t border-[rgba(180,195,255,.16)] px-5 py-3 text-xs text-[#8E94C4]">
+            <span>
+              {mode === "search" ? "↑↓ navigate · ↵ open · " : "↵ send · "}Tab switch mode · Esc
+              close
+            </span>
+            <span>
+              {mode === "ai"
+                ? `${AI_MODEL_LABEL} · ${AI_RATE_LIMIT} questions a minute`
+                : `${results.length} result${results.length === 1 ? "" : "s"}`}
+            </span>
           </div>
         </div>
       </div>
