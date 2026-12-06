@@ -3,11 +3,26 @@ export type AskAIHistoryMessage = {
   content: string;
 };
 
-// Prior turns only. The current turn travels in `query` and the server appends
-// it, so `history` must not repeat it at the tail.
-export function buildAskAIHistory(
-  priorTurns: AskAIHistoryMessage[],
+export type AskAIRequest = {
+  query: string;
+  history: AskAIHistoryMessage[];
+};
+
+const toPayloadTurn = ({ role, content }: AskAIHistoryMessage): AskAIHistoryMessage => ({
+  role,
+  content,
+});
+
+// Prior turns only. The server appends the current turn from `query`, so the
+// history must not repeat it. A tail that already holds the current question is
+// dropped, so a caller that appends the turn first still sends it once.
+export function buildAskAIRequest(
+  turns: AskAIHistoryMessage[],
+  question: string,
   limit: number,
-): AskAIHistoryMessage[] {
-  return priorTurns.slice(-limit).map((turn) => ({ role: turn.role, content: turn.content }));
+): AskAIRequest {
+  const history = turns.slice(-limit).map(toPayloadTurn);
+  const tail = history[history.length - 1];
+  if (tail?.role === "user" && tail.content === question) history.pop();
+  return { query: question, history };
 }

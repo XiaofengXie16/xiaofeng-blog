@@ -11,7 +11,7 @@ import { buildSearchIndex, searchItems, type SearchItem } from "~/utils/search";
 import { SearchIcon } from "~/components/Layout/Header";
 import { AskPanel, type ChatMessage } from "./AskPanel";
 import { SearchResults } from "./SearchResults";
-import { buildAskAIHistory } from "./askAIPayload";
+import { buildAskAIRequest } from "./askAIPayload";
 
 const AI_RATE_LIMIT = 5;
 const AI_RATE_WINDOW_MS = 60_000;
@@ -95,13 +95,13 @@ export const CommandAgent = ({ isOpen, onClose }: { isOpen: boolean; onClose: ()
     // handler recreated each render, so there is no stale-closure risk.
     // History carries prior turns only: the handler appends the current turn
     // from `query`, so it must not be repeated at the tail here.
-    const history = buildAskAIHistory(messages, HISTORY_TURNS);
+    const request = buildAskAIRequest(messages, question, HISTORY_TURNS);
     addMessage({ role: "user", content: question });
     setQuery("");
     setIsLoading(true);
 
     try {
-      const reply = await rateLimitedAskAI({ query: question, history });
+      const reply = await rateLimitedAskAI(request);
       addMessage(
         reply
           ? { role: "assistant", content: reply.response, actions: reply.actions }
