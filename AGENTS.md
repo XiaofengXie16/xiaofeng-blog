@@ -2,49 +2,38 @@
 
 # Toolchain
 
-This project uses Bun for installing dependencies, formatting, type checking and tests, Vite for dev and build (TanStack Start), `bun test` for tests and Oxlint for linting. The production server runs on Bun (see `Dockerfile`).
+Use Bun 1.5.0 for all project commands. Bun.build bundles the client with React Compiler. scripts/build.tsx renders the pages and bun compile embeds them in the Bun.serve executable.
 
 | Task              | Command             | Tool                                  |
 | ----------------- | ------------------- | ------------------------------------- |
 | Install           | `bun install`       | Bun (`bun.lock`)                      |
-| Dev server        | `bun run dev`       | Vite                                  |
-| Build + prerender | `bun run build`     | Vite + Nitro                          |
+| Dev server        | `bun run dev`       | Bun.serve                             |
+| Build + AOT       | `bun run build`     | Bun.build + bun compile               |
 | Format            | `bun run format`    | `bun fmt` (Prettier-compatible)       |
-| Lint              | `bun run lint`      | Oxlint, type-aware (`.oxlintrc.json`) |
+| Lint              | `bun lint`          | Bun, type-aware (`.oxlintrc.json`)    |
 | Type check        | `bun run typecheck` | `bun check`                           |
 | Test              | `bun run test`      | `bun test` (config in `bunfig.toml`)  |
 | CI                | GitHub Actions      | `.github/workflows/fly.yml`           |
 | Local CI pipeline | `dagger call check` | Dagger module in `.dagger/`, optional |
 
-- Run project scripts with `bun run <name>`. Don't call `bun fmt` or `bun check` through a script named `fmt` or `check`: Bun runs a same-named script instead of the built-in command.
+- Run project scripts with `bun run <name>`. Avoid naming scripts after Bun commands such as `fmt`, `lint` or `check`: Bun runs a same-named script instead of the built-in command.
 - Formatting settings live in `.prettierrc.json` and `.prettierignore`.
-- Tests use `bun:test`. Vite's `import.meta.glob` isn't available under Bun, so `test/import-meta-glob.ts` (preloaded via `bunfig.toml`) expands it for tests.
-- Oxlint stays as the linter until `bun lint` ships in a stable Bun release.
+- Tests use Bun's native `import.meta.glob` for raw Markdown.
+- After building, run `bun run test:build` to verify the standalone executable.
 
 ## Review Checklist
 
 - [ ] Run `bun install` after pulling remote changes and before getting started.
-- [ ] Run `bun run format`, `bun run lint`, `bun run typecheck` and `bun run test` before committing (the pre-commit hook formats staged files and lints).
+- [ ] Run `bun run format`, `bun lint`, `bun run typecheck` and `bun run test` before committing (the pre-commit hook formats staged files and lints).
 - [ ] For changes to the build or CI, keep `.github/workflows/fly.yml` and the `.dagger/` module running the same steps; `dagger call check` reproduces CI locally.
 
 <!--TOOLCHAIN END-->
 
 <!-- intent-skills:start -->
 
-# Skill mappings - when working in these areas, load the linked skill file into context.
+## Routing and deployment
 
-skills:
-
-- task: "routing, navigation, links, route configuration"
-  load: "node_modules/@tanstack/router-core/skills/router-core/SKILL.md"
-- task: "TanStack Start setup, server functions, entry points, middleware"
-  load: "node_modules/@tanstack/start-client-core/skills/start-core/SKILL.md"
-- task: "React-specific Start bindings, StartClient, StartServer, React imports"
-  load: "node_modules/@tanstack/react-start/skills/react-start/SKILL.md"
-- task: "router plugin config, code splitting, route generation"
-  load: "node_modules/@tanstack/router-plugin/skills/router-plugin/SKILL.md"
-- task: "deployment, production builds, SSR, static prerendering"
-  load: "node_modules/@tanstack/start-client-core/skills/start-core/deployment/SKILL.md"
+Page data lives in `src/app.tsx`. Keep the route list in `scripts/build.tsx` in sync with the page components and verify the compiled handler after changing `src/server/http.ts`.
 
 <!-- intent-skills:end -->
 

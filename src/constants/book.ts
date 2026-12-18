@@ -1,9 +1,9 @@
-import EngineeringManagementForTheRestOfUs from "~/assets/images/engineering_management_for_the_rest_of_us.jpg";
-import TheStaffEngineerPath from "~/assets/images/the_staff_engineer_path.jpg";
-import APhilosophyOfSoftwareDesign from "~/assets/images/a_philosophy_of_software_design.jpg";
-import SimplySaid from "~/assets/images/simply_said.jpg";
-import DesigningDataIntensiveApplications from "~/assets/images/designing_data_intensive_applications.jpg";
-import WhyNationsFail from "~/assets/images/why_nations_fail.jpg";
+const EngineeringManagementForTheRestOfUs = "/images/engineering_management_for_the_rest_of_us.jpg";
+const TheStaffEngineerPath = "/images/the_staff_engineer_path.jpg";
+const APhilosophyOfSoftwareDesign = "/images/a_philosophy_of_software_design.jpg";
+const SimplySaid = "/images/simply_said.jpg";
+const DesigningDataIntensiveApplications = "/images/designing_data_intensive_applications.jpg";
+const WhyNationsFail = "/images/why_nations_fail.jpg";
 
 export type Book = { name: string; icon: string; link: string };
 

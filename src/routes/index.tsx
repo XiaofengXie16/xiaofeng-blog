@@ -1,7 +1,6 @@
-import { createFileRoute, Link } from "@tanstack/react-router";
+import type { BlogPostSummary } from "~/utils/blogData";
 import { pageMeta } from "~/constants/site";
 import { BOOKS, BOOK_TAGS } from "~/constants/book";
-import { fetchAllBlogPosts } from "~/server/blog.functions";
 import { Cloud, Grain } from "~/components/design/Atmosphere";
 import { SectionHeading, Tag } from "~/components/design/Section";
 import { DeskWriter, SkyWriter } from "~/components/figures/Figures";
@@ -12,22 +11,16 @@ import { SearchIcon } from "~/components/Layout/Header";
 import { useToggleCommandAgent } from "~/components/CommandAgent/CommandAgentProvider";
 import { formatPostDate } from "~/utils/format";
 
-export const Route = createFileRoute("/")({
-  loader: async () => ({ posts: (await fetchAllBlogPosts()).slice(0, 2) }),
-  head: () =>
-    pageMeta({
-      title: "Xiaofeng Xie - Software Engineer",
-      description:
-        "Software engineer writing about architecture, frontend systems, and developer tooling.",
-      path: "/",
-    }),
-  component: Index,
+export const head = pageMeta({
+  title: "Xiaofeng Xie - Software Engineer",
+  description:
+    "Software engineer writing about architecture, frontend systems, and developer tooling.",
+  path: "/",
 });
 
 const HERO_RIBBON = "M-40 690 C 260 560, 520 760, 820 640 S 1300 480, 1500 560";
 
-function Index() {
-  const { posts } = Route.useLoaderData();
+export function Index({ posts }: { posts: BlogPostSummary[] }) {
   const toggleCommandAgent = useToggleCommandAgent();
 
   return (
@@ -67,10 +60,9 @@ function Index() {
           />
           <div className="grid grid-cols-[repeat(auto-fit,minmax(min(100%,480px),1fr))] gap-7">
             {posts.map((post) => (
-              <Link
+              <a
                 key={post.slug}
-                to="/blog/$slug"
-                params={{ slug: post.slug }}
+                href={`/blog/${encodeURIComponent(post.slug)}`}
                 className="glass lift flex flex-col gap-[18px] rounded-[32px] p-9 text-ink no-underline"
               >
                 {post.date && (
@@ -91,7 +83,7 @@ function Index() {
                     ))}
                   </div>
                 )}
-              </Link>
+              </a>
             ))}
           </div>
         </div>

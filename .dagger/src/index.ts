@@ -9,10 +9,8 @@
  */
 import { argument, Container, dag, Directory, func, object } from "@dagger.io/dagger";
 
-// Keep in sync with NODE_VERSION / BUN_VERSION in the Dockerfile and
-// "packageManager" in package.json.
-const NODE_IMAGE = "node:24-slim";
-const BUN_IMAGE = "oven/bun:1.4.4-slim";
+// Match the Dockerfile and package.json.
+const BUN_IMAGE = "oven/bun:1.5.0-slim";
 
 @object()
 export class XiaofengBlog {
@@ -29,10 +27,6 @@ export class XiaofengBlog {
   }
 
   /**
-   * Node container with Bun added, dependencies installed and the source
-   * mounted. Bun installs and runs scripts; the Vite build runs under Node
-   * (the TanStack Start prerenderer needs it), matching the Dockerfile.
-   *
    * Manifest and lockfile are copied before the rest of the source so the
    * install layer is reused until dependencies change.
    */
@@ -40,8 +34,7 @@ export class XiaofengBlog {
   base(): Container {
     return dag
       .container()
-      .from(NODE_IMAGE)
-      .withFile("/usr/local/bin/bun", dag.container().from(BUN_IMAGE).file("/usr/local/bin/bun"))
+      .from(BUN_IMAGE)
       .withEnvVariable("CI", "true")
       .withMountedCache("/root/.bun/install/cache", dag.cacheVolume("xiaofeng-blog-bun"))
       .withWorkdir("/app")
@@ -57,10 +50,10 @@ export class XiaofengBlog {
     return this.base().withExec(["bun", "fmt", "--check"]).stdout();
   }
 
-  /** Lint with Oxlint (type-aware). */
+  /** Lint with Bun (type-aware). */
   @func()
   async lint(): Promise<string> {
-    return this.base().withExec(["bun", "run", "lint"]).stdout();
+    return this.base().withExec(["bun", "lint", "--type-aware", "--max-warnings=0"]).stdout();
   }
 
   /** Type check with Bun's built-in checker. */
@@ -75,10 +68,13 @@ export class XiaofengBlog {
     return this.base().withExec(["bun", "run", "test:coverage"]).stdout();
   }
 
-  /** Build and prerender the site; returns the Nitro `.output` directory. */
+  /** Build and prerender the site; returns the Bun `.output` directory. */
   @func()
   build(): Directory {
-    return this.base().withExec(["bun", "run", "build"]).directory("/app/.output");
+    return this.base()
+      .withExec(["bun", "run", "build"])
+      .withExec(["bun", "run", "test:build"])
+      .directory("/app/.output");
   }
 
   /** Run format, lint, typecheck, tests and build in parallel. Fails if any step fails. */

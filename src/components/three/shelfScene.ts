@@ -170,7 +170,7 @@ export function mountShelf3D(
     const col = visibleW / Math.max(1, books.length);
     const scale = Math.min(0.8, (col * 0.66) / 2.1);
     books.forEach((b, i) => {
-      b.pivot.userData.x = xs[i] ?? 0;
+      b.pivot.userData["x"] = xs[i] ?? 0;
       b.pivot.scale.setScalar(scale);
     });
     ledge.scale.x = visibleW * 0.98;
@@ -214,7 +214,7 @@ export function mountShelf3D(
     if (hovered === -1) hovered = null;
     canvas.style.cursor = hovered === null ? "default" : "pointer";
     const active = hovered ?? highlight;
-    const picked = canvas.dataset.picked ? Number(canvas.dataset.picked) : null;
+    const picked = canvas.dataset["picked"] ? Number(canvas.dataset["picked"]) : null;
 
     books.forEach((b, i) => {
       const lifted = active === i || picked === i;
@@ -232,12 +232,12 @@ export function mountShelf3D(
       const l = b.lift.value;
 
       b.pivot.position.set(
-        (b.pivot.userData.x as number | undefined) ?? 0,
+        (b.pivot.userData["x"] as number | undefined) ?? 0,
         drop + l * 0.45,
         l * 0.75,
       );
       // Books turn slightly towards the middle so their spines and pages show.
-      const x = (b.pivot.userData.x as number | undefined) ?? 0;
+      const x = (b.pivot.userData["x"] as number | undefined) ?? 0;
       const facing = -x * 0.055 * (1 - l);
       b.pivot.rotation.set(
         -l * 0.05,

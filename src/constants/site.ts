@@ -1,12 +1,14 @@
 // Canonical origin for absolute URLs (sitemap, RSS, canonical + og tags).
 // The site is served at www.xiaofengxie.dev (the Fly app is only an origin).
-// Override at build time with VITE_SITE_URL, or at runtime (server routes
+// Override at build time with PUBLIC_SITE_URL, or at runtime (server routes
 // only) with SITE_URL.
 const DEFAULT_SITE_URL = "https://www.xiaofengxie.dev";
 
 const stripTrailingSlash = (url: string) => url.replace(/\/+$/, "");
 
-export const SITE_URL = stripTrailingSlash(import.meta.env.VITE_SITE_URL || DEFAULT_SITE_URL);
+export const SITE_URL = stripTrailingSlash(
+  process.env.PUBLIC_SITE_URL || process.env.VITE_SITE_URL || DEFAULT_SITE_URL,
+);
 
 /** Server-only: allows a runtime SITE_URL to win over the build-time value. */
 export const getSiteUrl = () => stripTrailingSlash(process.env.SITE_URL || SITE_URL);

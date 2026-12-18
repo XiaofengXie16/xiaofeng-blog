@@ -43,8 +43,8 @@ export const parseMarkdownWithPreview = (markdownText: string, previewLength = 2
 
   // Convert any Date objects in frontMatter back to strings
   const processedData = { ...data };
-  if (processedData.date instanceof Date) {
-    processedData.date = processedData.date.toISOString().split("T")[0];
+  if (processedData["date"] instanceof Date) {
+    processedData["date"] = processedData["date"].toISOString().split("T")[0];
   }
 
   return {

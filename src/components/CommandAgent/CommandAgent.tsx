@@ -1,17 +1,25 @@
 import { useRef, useState, type KeyboardEvent } from "react";
-import { useNavigate } from "@tanstack/react-router";
 import { useAsyncRateLimitedCallback } from "@tanstack/react-pacer";
 import { TOOLS } from "~/constants/tool";
 import { BOOKS } from "~/constants/book";
 import { PAGES } from "~/constants/pages";
 import { AI_MODEL_LABEL } from "~/constants/ai";
-import { askAI } from "~/server/ai.functions";
-import type { AskAIInput, AssistantAction } from "~/server/assistant";
+
+import type { AssistantReply, AskAIInput, AssistantAction } from "~/server/assistant";
 import { buildSearchIndex, searchItems, type SearchItem } from "~/utils/search";
 import { SearchIcon } from "~/components/Layout/Header";
 import { AskPanel, type ChatMessage } from "./AskPanel";
 import { SearchResults } from "./SearchResults";
 
+async function askAI(data: AskAIInput): Promise<AssistantReply> {
+  const response = await fetch("/api/ask", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(data),
+  });
+  if (!response.ok) throw new Error("Assistant unavailable");
+  return response.json();
+}
 const AI_RATE_LIMIT = 5;
 const AI_RATE_WINDOW_MS = 60_000;
 /** Turns of context sent with each question. */
@@ -34,7 +42,6 @@ export const CommandAgent = ({ isOpen, onClose }: { isOpen: boolean; onClose: ()
   const [isLoading, setIsLoading] = useState(false);
   const inputRef = useRef<HTMLInputElement>(null);
   const nextMessageId = useRef(0);
-  const navigate = useNavigate();
 
   const results = searchItems(SEARCH_INDEX, query);
   const close = onClose;
@@ -79,7 +86,7 @@ export const CommandAgent = ({ isOpen, onClose }: { isOpen: boolean; onClose: ()
   // drain the Groq quota. Over the limit, the call resolves to undefined
   // without hitting the server. Client-side only: a UX guard, not abuse
   // protection.
-  const rateLimitedAskAI = useAsyncRateLimitedCallback((data: AskAIInput) => askAI({ data }), {
+  const rateLimitedAskAI = useAsyncRateLimitedCallback((data: AskAIInput) => askAI(data), {
     limit: AI_RATE_LIMIT,
     window: AI_RATE_WINDOW_MS,
     windowType: "sliding",
@@ -117,14 +124,15 @@ export const CommandAgent = ({ isOpen, onClose }: { isOpen: boolean; onClose: ()
   };
 
   const activate = async (item: SearchItem) => {
-    if (item.to !== undefined) await navigate({ to: item.to });
+    if (item.to !== undefined) window.location.assign(item.to);
     else openExternal(item.href);
     close();
   };
 
   const runAction = async (action: AssistantAction) => {
     if (action.type === "navigate" && action.path) {
-      await navigate({ to: action.path });
+      const target = new URL(action.path, location.origin);
+      if (target.origin === location.origin) window.location.assign(target.href);
       close();
     } else if (action.type === "open" && action.url) {
       openExternal(action.url);

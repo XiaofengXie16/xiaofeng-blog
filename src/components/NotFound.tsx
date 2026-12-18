@@ -1,4 +1,3 @@
-import { Link } from "@tanstack/react-router";
 import { ArrowRight } from "./design/Section";
 import { SkyMessage, pillButtonClass } from "./design/SkyMessage";
 
@@ -9,9 +8,9 @@ export function NotFound() {
       kicker="this page drifted off"
       title="Page not found"
       action={
-        <Link to="/" className={pillButtonClass}>
+        <a href="/" className={pillButtonClass}>
           Take me home <ArrowRight />
-        </Link>
+        </a>
       }
     >
       <p className="m-0 text-lg text-ink-soft">

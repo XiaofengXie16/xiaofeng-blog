@@ -6,5 +6,4 @@ set -e
 # Format staged files with Bun's formatter and re-stage them.
 bun fmt --staged
 
-# Type-aware lint of the project (oxlint until `bun lint` ships in stable Bun).
-bun run lint
+bun lint --type-aware --max-warnings=0

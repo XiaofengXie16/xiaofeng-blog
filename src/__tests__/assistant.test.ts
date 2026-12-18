@@ -59,12 +59,12 @@ describe("site assistant Groq adapter", () => {
     const { url, body } = requests[0]!;
     expect(url).toBe("https://api.groq.com/openai/v1/chat/completions");
     // Groq rejects streaming together with structured outputs.
-    expect(body.stream).toBe(false);
-    expect(body.response_format.type).toBe("json_schema");
-    expect(body.model).toBe(AI_MODEL);
-    expect(body.temperature).toBe(0.7);
-    expect(body.max_completion_tokens).toBe(300);
-    expect(body.messages).toEqual([
+    expect(body["stream"]).toBe(false);
+    expect(body["response_format"].type).toBe("json_schema");
+    expect(body["model"]).toBe(AI_MODEL);
+    expect(body["temperature"]).toBe(0.7);
+    expect(body["max_completion_tokens"]).toBe(300);
+    expect(body["messages"]).toEqual([
       { role: "system", content: "You are the site assistant." },
       { role: "user", content: "What should I read?" },
     ]);
