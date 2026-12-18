@@ -3,7 +3,19 @@ export function formatPostDate(date: string): string {
   const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(date);
   if (!match) return date;
   const [, y, m, d] = match;
-  const parsed = new Date(Date.UTC(Number(y), Number(m) - 1, Number(d)));
+  const year = Number(y);
+  const month = Number(m) - 1;
+  const day = Number(d);
+  const parsed = new Date(Date.UTC(year, month, day));
+  // Out-of-range parts such as "2025-02-30" roll over to another day, so only
+  // a date that survives the round trip is a real one.
+  if (
+    parsed.getUTCFullYear() !== year ||
+    parsed.getUTCMonth() !== month ||
+    parsed.getUTCDate() !== day
+  ) {
+    return date;
+  }
   return parsed.toLocaleDateString("en-US", {
     month: "short",
     day: "numeric",

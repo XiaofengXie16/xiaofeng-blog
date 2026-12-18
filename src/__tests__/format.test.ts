@@ -11,6 +11,11 @@ describe("formatPostDate", () => {
   test("returns unrecognised input unchanged", () => {
     expect(formatPostDate("sometime")).toBe("sometime");
   });
+
+  test("returns out-of-range dates unchanged instead of rolling them over", () => {
+    expect(formatPostDate("2025-02-30")).toBe("2025-02-30");
+    expect(formatPostDate("2025-13-01")).toBe("2025-13-01");
+  });
 });
 
 describe("shortTitle", () => {

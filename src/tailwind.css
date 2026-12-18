@@ -328,8 +328,12 @@
     stroke-dashoffset: 0;
     opacity: 1;
   }
-  .wish,
+  /* The rise ends at opacity 0, so shortening it would hide the wish at
+     once. Keep the words where the click landed and drop the spark. */
+  .wish {
+    animation: none;
+  }
   .wish-spark {
-    animation-duration: 0.01s;
+    display: none;
   }
 }
