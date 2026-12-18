@@ -3,6 +3,7 @@ import { askAIInputSchema } from "./assistant";
 import { robots } from "./robots";
 import { rss } from "./rss";
 import { sitemap } from "./sitemap";
+import { logError } from "~/utils/logger";
 
 async function assistant(request: Request) {
   if (request.method !== "POST")
@@ -17,8 +18,16 @@ async function assistant(request: Request) {
   return Response.json(await askAI(input.data), { headers: { "Cache-Control": "no-store" } });
 }
 
+function requestPath(url: string): string | undefined {
+  try {
+    return new URL(url).pathname;
+  } catch {
+    return undefined;
+  }
+}
+
 export function createHandler(files: Map<string, string>) {
-  return async (request: Request): Promise<Response> => {
+  const handle = async (request: Request): Promise<Response> => {
     let path: string;
     try {
       path = decodeURIComponent(new URL(request.url).pathname).replace(/\/+$/, "") || "/";
@@ -43,6 +52,21 @@ export function createHandler(files: Map<string, string>) {
           file && path.startsWith("/assets/") ? "public, max-age=31536000, immutable" : "no-cache",
       },
     });
+  };
+  return async (request: Request): Promise<Response> => {
+    try {
+      return await handle(request);
+    } catch (err) {
+      // An uncaught handler exception used to vanish into Bun's stderr with
+      // nothing tying it to the request that caused it. Log it with the route
+      // and the error, then rethrow so the response is unchanged.
+      logError(
+        "server.request_error",
+        { method: request.method, path: requestPath(request.url) },
+        err,
+      );
+      throw err;
+    }
   };
 }
 export function start(files: Map<string, string>) {
