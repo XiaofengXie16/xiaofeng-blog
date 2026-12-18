@@ -1,5 +1,4 @@
-import { createFileRoute, Link, notFound } from "@tanstack/react-router";
-import { fetchBlogPostBySlug } from "~/server/blog.functions";
+import type { BlogPost as Article } from "~/utils/blogData";
 import { articleJsonLd, pageMeta } from "~/constants/site";
 import { Cloud, Grain } from "~/components/design/Atmosphere";
 import { ArrowRight } from "~/components/design/Section";
@@ -9,43 +8,28 @@ import { PlushFigure } from "~/components/three/PlushFigure";
 import { ReadingProgress } from "~/components/blog/ReadingProgress";
 import { formatPostDate } from "~/utils/format";
 
-export const Route = createFileRoute("/blog/$slug")({
-  loader: async ({ params }) => {
-    const post = await fetchBlogPostBySlug({ data: params.slug });
-    if (!post) throw notFound();
-
-    return {
-      title: post.title,
-      content: post.html,
-      description: post.description ?? post.preview,
-      slug: post.slug,
-      date: post.date,
-      tags: post.tags,
-    };
-  },
-  head: ({ loaderData: post }) => ({
+export function articleHead(post: Article) {
+  const description = post.description ?? post.preview;
+  return {
     ...pageMeta({
-      title: `${post?.title ?? "Blog Post"} | Xiaofeng Xie`,
-      description: post?.description ?? "Software engineering article by Xiaofeng Xie.",
-      path: `/blog/${post?.slug ?? ""}`,
+      title: post.title + " | Xiaofeng Xie",
+      description,
+      path: "/blog/" + post.slug,
       type: "article",
-      publishedTime: post?.date,
+      ...(post.date !== undefined && { publishedTime: post.date }),
     }),
-    scripts: post ? [articleJsonLd(post)] : [],
-  }),
-  component: BlogPost,
-  notFoundComponent: PostNotFound,
-});
-
-function PostNotFound() {
+    scripts: [articleJsonLd({ ...post, description })],
+  };
+}
+export function PostNotFound() {
   return (
     <SkyMessage
       kicker="this future wasn't written"
       title="Post not found"
       action={
-        <Link to="/blog" className={pillButtonClass}>
+        <a href="/blog" className={pillButtonClass}>
           Back to all writing <ArrowRight />
-        </Link>
+        </a>
       }
     >
       <p className="m-0 text-lg text-ink-soft">
@@ -55,8 +39,8 @@ function PostNotFound() {
   );
 }
 
-function BlogPost() {
-  const { title, content, date, tags } = Route.useLoaderData();
+export function BlogPost({ post }: { post: Article }) {
+  const { title, html: content, date, tags } = post;
 
   return (
     <>
@@ -86,12 +70,12 @@ function BlogPost() {
         <Grain />
         <div className="relative z-[2] mx-auto flex max-w-[1240px] flex-wrap items-end gap-12 px-5 pt-40 sm:px-8">
           <div className="flex min-w-0 flex-[999_1_560px] flex-col gap-[22px]">
-            <Link
-              to="/blog"
+            <a
+              href="/blog"
               className="self-start py-2.5 text-[15px] font-medium text-ink no-underline hover:text-indigo"
             >
               ← All writing
-            </Link>
+            </a>
             {tags.length > 0 && (
               <div className="flex flex-wrap gap-2">
                 {tags.map((tag) => (
@@ -150,8 +134,8 @@ function BlogPost() {
       </article>
 
       <section className="mx-auto max-w-[1240px] px-5 pb-30 sm:px-8">
-        <Link
-          to="/blog"
+        <a
+          href="/blog"
           className="glass flex flex-wrap items-center justify-between gap-5 rounded-[32px] bg-linear-to-r from-[#9BA6EA]/35 to-[#F5D6BC]/50 px-10 py-9 text-ink no-underline"
         >
           <span className="flex flex-col gap-2">
@@ -159,7 +143,7 @@ function BlogPost() {
             <span className="text-[28px] font-medium tracking-[-0.02em]">More writing</span>
           </span>
           <ArrowRight size={28} />
-        </Link>
+        </a>
       </section>
     </>
   );

@@ -1,5 +1,4 @@
 import { useState } from "react";
-import { createFileRoute } from "@tanstack/react-router";
 import { BOOKS, BOOK_TAGS } from "~/constants/book";
 import { pageMeta } from "~/constants/site";
 import { Grain } from "~/components/design/Atmosphere";
@@ -7,21 +6,17 @@ import { PageTitle } from "~/components/design/Section";
 import { Shelf3D } from "~/components/three/Shelf3D";
 import { shortTitle } from "~/utils/format";
 
-export const Route = createFileRoute("/reading-list/")({
-  head: () =>
-    pageMeta({
-      title: "Reading List | Xiaofeng Xie",
-      description:
-        "Books on software design, engineering leadership, and systems that Xiaofeng Xie recommends.",
-      path: "/reading-list",
-    }),
-  component: ReadingList,
+export const head = pageMeta({
+  title: "Reading List | Xiaofeng Xie",
+  description:
+    "Books on software design, engineering leadership, and systems that Xiaofeng Xie recommends.",
+  path: "/reading-list",
 });
 
 const UPPER_RIBBON = "M-80 640 C 260 520, 520 760, 820 620 S 1300 460, 1540 560";
 const LOWER_RIBBON = "M-80 1180 C 300 1040, 640 1300, 980 1120 S 1360 980, 1540 1060";
 
-function ReadingList() {
+export function ReadingList() {
   const [picked, setPicked] = useState(0);
   const current = BOOKS[picked] ?? BOOKS[0];
 

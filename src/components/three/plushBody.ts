@@ -133,7 +133,7 @@ export function buildPlushPerson(
   for (const x of [-0.32, 0.32]) {
     const eye = new THREE.Group();
     eye.position.set(x, -0.04, 0.83);
-    eye.userData.baseX = x;
+    eye.userData["baseX"] = x;
     head.add(eye);
     const ball = mesh(new THREE.SphereGeometry(0.15, 32, 24), ink, false);
     ball.scale.set(0.9, 1.12, 0.5);
@@ -319,7 +319,7 @@ export function personMotion(person: Person, reduce: boolean, baseYaw: number) {
       person.head.rotation.x = pitch.value;
       person.head.rotation.z = reduce ? 0 : Math.sin(t * 1.3) * 0.05;
       for (const eye of person.eyes) {
-        eye.position.x = (eye.userData.baseX as number) + look.x * 0.04;
+        eye.position.x = (eye.userData["baseX"] as number) + look.x * 0.04;
         eye.position.y = -0.04 - look.y * 0.03;
         eye.scale.y = 1 - (reduce ? 0 : blinkAmount(t + 0.4)) * 0.9;
       }
