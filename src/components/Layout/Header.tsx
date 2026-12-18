@@ -1,4 +1,3 @@
-import { Link } from "@tanstack/react-router";
 import { NAV_LINKS } from "~/constants/pages";
 import { useToggleCommandAgent } from "../CommandAgent/CommandAgentProvider";
 
@@ -9,29 +8,31 @@ const linkClass =
  * Floats over each page's painted header so the sky runs behind it. Pages
  * start with enough top padding to clear it.
  */
-export const Header = () => {
+export const Header = ({ path }: { path: string }) => {
   const toggleCommandAgent = useToggleCommandAgent();
   return (
     <header className="absolute inset-x-0 top-0 z-20">
       {/* Phones: logo + search on one row, links on the next. Wider: one row. */}
       <div className="mx-auto flex max-w-[1240px] flex-wrap items-center justify-between gap-x-4 gap-y-2 px-5 py-6 sm:px-8">
-        <Link to="/" className="order-1 flex items-baseline gap-2.5 text-ink no-underline">
+        <a href="/" className="order-1 flex items-baseline gap-2.5 text-ink no-underline">
           <span className="text-[22px] font-semibold tracking-[-0.02em]">Xiaofeng Xie</span>
           <span className="font-hand text-[22px] text-violet">builds things</span>
-        </Link>
+        </a>
         <nav
           aria-label="Primary"
           className="order-3 -mx-2.5 flex basis-full flex-wrap items-center gap-0.5 sm:order-2 sm:mx-0 sm:ml-auto sm:basis-auto sm:gap-1.5"
         >
           {NAV_LINKS.map((link) => (
-            <Link
+            <a
               key={link.to}
-              to={link.to}
-              className={linkClass}
-              activeProps={{ className: "bg-white/45 font-semibold", "aria-current": "page" }}
+              href={link.to}
+              className={
+                linkClass + " aria-[current=page]:bg-white/45 aria-[current=page]:font-semibold"
+              }
+              aria-current={path === link.to || path.startsWith(link.to + "/") ? "page" : undefined}
             >
               {link.label}
-            </Link>
+            </a>
           ))}
         </nav>
         <button

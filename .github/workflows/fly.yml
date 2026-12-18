@@ -20,13 +20,6 @@ jobs:
       # checks themselves. The .dagger/ module still runs the same pipeline
       # locally with `dagger call check`.
 
-      # Node runs the Vite build (the TanStack Start prerenderer needs it),
-      # matching the Dockerfile and the Dagger module.
-      - name: Setup Node
-        uses: actions/setup-node@v7
-        with:
-          node-version: 24
-
       - name: Setup Bun
         uses: oven-sh/setup-bun@v2
         with:
@@ -45,8 +38,8 @@ jobs:
       - name: Check formatting
         run: bun fmt --check
 
-      - name: Lint
-        run: bun run lint
+      - name: Type-aware lint (zero warnings)
+        run: bun lint --type-aware --max-warnings=0
 
       - name: Type check
         run: bun run typecheck
@@ -54,8 +47,11 @@ jobs:
       - name: Test with coverage
         run: bun run test:coverage
 
-      - name: Build and prerender
+      - name: Build, prerender and compile
         run: bun run build
+
+      - name: Smoke test the standalone executable
+        run: bun run test:build
 
   deploy:
     name: Deploy app

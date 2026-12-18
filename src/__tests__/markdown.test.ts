@@ -130,7 +130,7 @@ Content here`;
 
       const result = parseMarkdownWithPreview(markdown);
 
-      expect(result.frontMatter.date).toBe("2023-01-01");
+      expect(result.frontMatter["date"]).toBe("2023-01-01");
     });
 
     it("should handle special markdown elements", () => {

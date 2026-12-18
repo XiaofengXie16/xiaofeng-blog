@@ -1,28 +1,21 @@
+import type { BlogPostSummary } from "~/utils/blogData";
 import { useState } from "react";
-import { createFileRoute, Link } from "@tanstack/react-router";
-import { fetchAllBlogPosts } from "~/server/blog.functions";
 import { pageMeta } from "~/constants/site";
 import { Cloud, Grain } from "~/components/design/Atmosphere";
 import { FilterPills } from "~/components/design/FilterPills";
 import { PageTitle, Tag } from "~/components/design/Section";
 import { formatPostDate } from "~/utils/format";
 
-export const Route = createFileRoute("/blog/")({
-  loader: async () => ({ posts: await fetchAllBlogPosts() }),
-  head: () =>
-    pageMeta({
-      title: "Blog | Xiaofeng Xie",
-      description:
-        "Software engineering articles by Xiaofeng Xie on architecture, frontend systems, and developer tooling.",
-      path: "/blog",
-    }),
-  component: Posts,
+export const head = pageMeta({
+  title: "Blog | Xiaofeng Xie",
+  description:
+    "Software engineering articles by Xiaofeng Xie on architecture, frontend systems, and developer tooling.",
+  path: "/blog",
 });
 
 const ALL = "all";
 
-function Posts() {
-  const { posts } = Route.useLoaderData();
+export function Posts({ posts }: { posts: BlogPostSummary[] }) {
   const [topic, setTopic] = useState<string>(ALL);
 
   const topics = [ALL, ...new Set(posts.flatMap((p) => p.tags))];
@@ -98,9 +91,8 @@ function Posts() {
           <ol className="m-0 flex list-none flex-col gap-5 p-0">
             {visible.map((post, index) => (
               <li key={post.slug}>
-                <Link
-                  to="/blog/$slug"
-                  params={{ slug: post.slug }}
+                <a
+                  href={`/blog/${encodeURIComponent(post.slug)}`}
                   className="glass grid grid-cols-[repeat(auto-fit,minmax(min(100%,280px),1fr))] gap-x-12 gap-y-6 rounded-[32px] p-8 text-ink no-underline transition-transform duration-300 hover:translate-x-1.5 sm:p-10"
                 >
                   <div className="flex flex-col gap-2.5">
@@ -128,7 +120,7 @@ function Posts() {
                       </div>
                     )}
                   </div>
-                </Link>
+                </a>
               </li>
             ))}
           </ol>

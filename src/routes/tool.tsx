@@ -1,5 +1,4 @@
 import { useState } from "react";
-import { createFileRoute } from "@tanstack/react-router";
 import { TOOLS } from "~/constants/tool";
 import { CATEGORY, type Category } from "~/constants/category";
 import { pageMeta } from "~/constants/site";
@@ -10,15 +9,11 @@ import { BlockBuilder } from "~/components/figures/Figures";
 import { PlushFigure } from "~/components/three/PlushFigure";
 import { cycle } from "~/utils/array";
 
-export const Route = createFileRoute("/tool")({
-  head: () =>
-    pageMeta({
-      title: "Tools | Xiaofeng Xie",
-      description:
-        "Developer tools, terminal utilities, and productivity software Xiaofeng Xie uses day to day.",
-      path: "/tool",
-    }),
-  component: Tool,
+export const head = pageMeta({
+  title: "Tools | Xiaofeng Xie",
+  description:
+    "Developer tools, terminal utilities, and productivity software Xiaofeng Xie uses day to day.",
+  path: "/tool",
 });
 
 const ALL = "all";
@@ -39,7 +34,7 @@ const SHORT_LABELS: Record<Filter, string> = {
 
 const TINTS = ["bg-cobalt/15", "bg-[#E88A4F]/20", "bg-[#7DA453]/25", "bg-[#9B8CDC]/25"] as const;
 
-function Tool() {
+export function Tool() {
   const [category, setCategory] = useState<Filter>(ALL);
   const categories = [...new Set(TOOLS.map((t) => t.category))];
   const visible = category === ALL ? TOOLS : TOOLS.filter((t) => t.category === category);

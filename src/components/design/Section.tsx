@@ -1,5 +1,4 @@
 import type { ReactNode } from "react";
-import { Link } from "@tanstack/react-router";
 
 /** Handwritten kicker over a large sans title, with an optional "see all" link. */
 export function SectionHeading({
@@ -24,12 +23,9 @@ export function SectionHeading({
         </Tag>
       </div>
       {link && (
-        <Link
-          to={link.to}
-          className="py-3 text-base font-medium text-indigo hover:text-indigo-deep"
-        >
+        <a href={link.to} className="py-3 text-base font-medium text-indigo hover:text-indigo-deep">
           {link.label} →
-        </Link>
+        </a>
       )}
     </div>
   );

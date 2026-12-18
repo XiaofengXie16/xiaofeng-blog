@@ -15,7 +15,7 @@ const markdownFiles = import.meta.glob("../blogs/*.md", {
   eager: true,
   query: "?raw",
   import: "default",
-}) as Record<string, string>;
+});
 
 function normalizeString(value: unknown): string | undefined {
   return typeof value === "string" && value.trim() ? value.trim() : undefined;
@@ -33,10 +33,10 @@ function parsePost(filePath: string, rawContent: string): BlogPost {
   const filename = filePath.split("/").pop() ?? filePath;
   const { frontMatter, html, preview } = parseMarkdownWithPreview(rawContent, 400);
 
-  const frontMatterTitle = normalizeString(frontMatter.title);
-  const frontMatterSlug = normalizeString(frontMatter.slug);
-  const description = normalizeString(frontMatter.description);
-  const date = normalizeString(frontMatter.date);
+  const frontMatterTitle = normalizeString(frontMatter["title"]);
+  const frontMatterSlug = normalizeString(frontMatter["slug"]);
+  const description = normalizeString(frontMatter["description"]);
+  const date = normalizeString(frontMatter["date"]);
 
   const slug = frontMatterSlug || filename.replace(/\.md$/, "");
   const title = frontMatterTitle || slug;
@@ -47,9 +47,9 @@ function parsePost(filePath: string, rawContent: string): BlogPost {
     title,
     html,
     preview: description ?? preview,
-    description,
-    date,
-    tags: normalizeTags(frontMatter.tags),
+    ...(description !== undefined && { description }),
+    ...(date !== undefined && { date }),
+    tags: normalizeTags(frontMatter["tags"]),
   };
 }
 

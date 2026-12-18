@@ -47,7 +47,7 @@ function emit(level: "info" | "error", event: string, fields: LogFields): void {
     line = JSON.stringify(record);
   } catch {
     // A logger must never throw on the failure path it was added to observe.
-    line = JSON.stringify({ time: record.time, level, event, serializationFailed: true });
+    line = JSON.stringify({ time: record["time"], level, event, serializationFailed: true });
   }
 
   if (level === "error") console.error(line);

@@ -23,7 +23,7 @@ describe("logger", () => {
       outcome: "ok",
       durationMs: 42,
     });
-    expect(typeof record.time).toBe("string");
+    expect(typeof record["time"]).toBe("string");
   });
 
   it("attaches an Error object as named error fields", () => {
@@ -46,7 +46,7 @@ describe("logger", () => {
 
     logError("ai.ask", {}, "plain failure");
 
-    expect(parseLine(spy).errorMessage).toBe("plain failure");
+    expect(parseLine(spy)["errorMessage"]).toBe("plain failure");
   });
 
   it("serializes a non-Error object throwable instead of stringifying it", () => {
@@ -54,7 +54,7 @@ describe("logger", () => {
 
     logError("ai.ask", {}, { status: 503, code: "unavailable" });
 
-    expect(JSON.parse(String(parseLine(spy).errorMessage))).toEqual({
+    expect(JSON.parse(String(parseLine(spy)["errorMessage"]))).toEqual({
       status: 503,
       code: "unavailable",
     });
@@ -66,19 +66,19 @@ describe("logger", () => {
     logError("ai.ask", { outcome: "unconfigured" });
 
     const record = parseLine(spy);
-    expect(record.outcome).toBe("unconfigured");
+    expect(record["outcome"]).toBe("unconfigured");
     expect(record).not.toHaveProperty("errorMessage");
   });
 
   it("never throws when a field cannot be serialized", () => {
     const spy = spyOn(console, "info").mockImplementation(() => {});
     const circular: Record<string, unknown> = {};
-    circular.self = circular;
+    circular["self"] = circular;
 
     expect(() => logInfo("x", { circular })).not.toThrow();
 
     const record = parseLine(spy);
-    expect(record.event).toBe("x");
-    expect(record.serializationFailed).toBe(true);
+    expect(record["event"]).toBe("x");
+    expect(record["serializationFailed"]).toBe(true);
   });
 });
