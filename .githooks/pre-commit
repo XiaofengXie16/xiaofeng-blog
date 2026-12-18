@@ -1,0 +1,9 @@
+#!/bin/sh
+# Enabled by the `prepare` script (git config core.hooksPath .githooks).
+# Bypass once with `git commit --no-verify`.
+set -e
+
+# Format staged files with Bun's formatter and re-stage them.
+bun fmt --staged
+
+bun lint --type-aware --max-warnings=0

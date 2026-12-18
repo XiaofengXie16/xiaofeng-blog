@@ -1,0 +1,7 @@
+[test]
+root = "./src"
+
+# Coverage gate for `bun run test:coverage` (Bun reports lines and functions).
+coverageSkipTestFiles = true
+coverageThreshold = { lines = 0.9, functions = 0.9 }
+coveragePathIgnorePatterns = ["src/constants/**"]
