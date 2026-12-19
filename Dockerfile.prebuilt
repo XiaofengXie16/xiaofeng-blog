@@ -1,0 +1,14 @@
+# syntax=docker/dockerfile:1
+# Packages the executable that CI already built and smoke-tested, so the
+# deployed binary is the one that passed `bun run test:build`. CI places it at
+# deploy/blog before `flyctl deploy --dockerfile Dockerfile.prebuilt`.
+# Local `bun run deploy` keeps using Dockerfile, which builds from source.
+FROM debian:bookworm-slim
+RUN apt-get update && apt-get install -y --no-install-recommends ca-certificates \
+    && rm -rf /var/lib/apt/lists/*
+WORKDIR /app
+COPY --chmod=755 deploy/blog /app/blog
+ENV NODE_ENV=production PORT=3000 HOST=0.0.0.0
+EXPOSE 3000
+USER 65532:65532
+CMD ["/app/blog"]

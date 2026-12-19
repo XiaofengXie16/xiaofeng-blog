@@ -53,6 +53,15 @@ jobs:
       - name: Smoke test the standalone executable
         run: bun run test:build
 
+      - name: Upload the tested executable
+        if: github.ref == 'refs/heads/main' && github.event_name == 'push'
+        uses: actions/upload-artifact@v7
+        with:
+          name: blog
+          path: .output/blog
+          retention-days: 7
+          if-no-files-found: error
+
   deploy:
     name: Deploy app
     runs-on: ubuntu-latest
@@ -62,10 +71,18 @@ jobs:
       - name: Checkout code
         uses: actions/checkout@v7
 
+      # Deploy the binary the test job built and smoke-tested instead of
+      # rebuilding it on Fly's builder.
+      - name: Download the tested executable
+        uses: actions/download-artifact@v8
+        with:
+          name: blog
+          path: deploy
+
       - name: Setup Flyctl
         uses: superfly/flyctl-actions/setup-flyctl@1.6
 
       - name: Deploy to Fly.io
-        run: flyctl deploy --remote-only
+        run: flyctl deploy --remote-only --dockerfile Dockerfile.prebuilt
         env:
           FLY_API_TOKEN: ${{ secrets.FLY_API_TOKEN }}
