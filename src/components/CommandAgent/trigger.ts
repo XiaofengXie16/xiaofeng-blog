@@ -4,6 +4,8 @@
  * elsewhere). The palette itself (React, search and AI) loads on first open,
  * and an opening after a failed load tries again.
  */
+import { isToggleShortcut } from "./shortcut";
+
 type Panel = { setOpen: (open: boolean) => void };
 
 let panel: "unloaded" | "loading" | "failed" | Panel = "unloaded";
@@ -50,19 +52,6 @@ export function setOpen(open: boolean) {
 }
 
 export const toggle = () => setOpen(!isOpen);
-
-const isApple = () => /Mac|iPhone|iPad|iPod/.test(navigator.platform || navigator.userAgent);
-
-/** True for Mod+K pressed fresh (not a held key repeating). */
-export function isToggleShortcut(
-  event: Pick<KeyboardEvent, "key" | "metaKey" | "ctrlKey" | "altKey" | "shiftKey" | "repeat">,
-  apple = isApple(),
-) {
-  const mod = apple ? event.metaKey && !event.ctrlKey : event.ctrlKey && !event.metaKey;
-  return (
-    mod && !event.altKey && !event.shiftKey && !event.repeat && event.key.toLowerCase() === "k"
-  );
-}
 
 export function installCommandAgent() {
   document.addEventListener("click", (event) => {

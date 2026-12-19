@@ -1,19 +1,29 @@
+import type { BlogPostSummary } from "~/utils/blogData";
 import { askAI } from "./ai.functions";
-import { askAIInputSchema } from "./assistant";
-import { robots } from "./robots";
-import { rss } from "./rss";
-import { sitemap } from "./sitemap";
+import { askAIInputSchema, buildSystemPrompt } from "./assistant";
+import { FEED_TYPES, feedFiles } from "./feeds";
 
 /** URL path → file to serve, e.g. "/assets/client-1a2b.js" → its embedded path. */
 export type SiteFiles = Map<string, string>;
 /** URL path → precompressed copies of that file, written by scripts/build.tsx. */
 export type SiteEncodings = Map<string, { br?: string; gzip?: string }>;
+/**
+ * What the server needs from the build, so it never parses Markdown or loads
+ * the site constants: the origin the feeds were written for, and the posts,
+ * tools and books the AI assistant's prompt describes.
+ */
+export type SiteData = {
+  origin: string;
+  posts: BlogPostSummary[];
+  tools: { name: string; category: string; description: string }[];
+  books: { name: string }[];
+};
 type Encoding = "br" | "gzip";
 type Variant = { body: Uint8Array<ArrayBuffer>; etag: string; encoding?: Encoding };
 type Entry = { type: string; cacheControl: string; variants: Variant[] };
 type Handler = (request: Request) => Promise<Response>;
 
-async function assistant(request: Request) {
+async function assistant(request: Request, systemPrompt: string) {
   if (request.method !== "POST")
     return new Response(null, { status: 405, headers: { Allow: "POST" } });
   if (
@@ -23,7 +33,9 @@ async function assistant(request: Request) {
     return new Response(null, { status: 415 });
   const input = askAIInputSchema.safeParse(await request.json().catch(() => null));
   if (!input.success) return Response.json({ error: "Invalid question" }, { status: 400 });
-  return Response.json(await askAI(input.data), { headers: { "Cache-Control": "no-store" } });
+  return Response.json(await askAI(input.data, systemPrompt), {
+    headers: { "Cache-Control": "no-store" },
+  });
 }
 
 // Assets and images have content-hashed names, so they never change.
@@ -31,7 +43,10 @@ const cacheControlFor = (path: string) =>
   /^\/(?:assets|images)\//.test(path) ? "public, max-age=31536000, immutable" : "no-cache";
 
 async function variant(file: string, encoding?: Encoding): Promise<Variant> {
-  const body = new Uint8Array(await Bun.file(file).arrayBuffer());
+  return variantOf(new Uint8Array(await Bun.file(file).arrayBuffer()), encoding);
+}
+
+function variantOf(body: Uint8Array<ArrayBuffer>, encoding?: Encoding): Variant {
   const etag = `"${Bun.hash(body).toString(36)}${encoding ? "-" + encoding : ""}"`;
   return encoding ? { body, etag, encoding } : { body, etag };
 }
@@ -78,7 +93,7 @@ function respond(request: Request, entry: Entry, status: number) {
  * and returns the request handler plus Bun.serve routes for files that have
  * no compressed copies (images, fonts), which Bun serves natively with ETags.
  */
-export async function loadSite(files: SiteFiles, encodings: SiteEncodings = new Map()) {
+export async function loadSite(files: SiteFiles, encodings: SiteEncodings, site: SiteData) {
   const entries = new Map<string, Entry>();
   await Promise.all(
     [...files].map(async ([path, file]) => {
@@ -91,10 +106,25 @@ export async function loadSite(files: SiteFiles, encodings: SiteEncodings = new 
       variants.sort(
         (a, b) => (a.encoding ? 0 : 1) - (b.encoding ? 0 : 1) || a.body.length - b.body.length,
       );
-      const type = Bun.file(file).type || "application/octet-stream";
+      const type = FEED_TYPES[path] ?? (Bun.file(file).type || "application/octet-stream");
       entries.set(path, { type, cacheControl: cacheControlFor(path), variants });
     }),
   );
+
+  // A runtime SITE_URL that differs from the build's origin gets its own feeds.
+  const origin = (process.env["SITE_URL"] || site.origin).replace(/\/+$/, "");
+  if (origin !== site.origin) {
+    for (const [path, body] of Object.entries(feedFiles(origin, site.posts))) {
+      const variants = [variantOf(new TextEncoder().encode(body))];
+      entries.set(path, { type: FEED_TYPES[path]!, cacheControl: "no-cache", variants });
+    }
+  }
+  const systemPrompt = buildSystemPrompt({
+    siteUrl: origin,
+    tools: site.tools,
+    books: site.books,
+    posts: site.posts,
+  });
 
   const lookup = (path: string) =>
     entries.get(path) ?? entries.get((path === "/" ? "" : path) + "/index.html");
@@ -106,12 +136,9 @@ export async function loadSite(files: SiteFiles, encodings: SiteEncodings = new 
     } catch {
       return new Response(null, { status: 400 });
     }
-    if (path === "/api/ask") return assistant(request);
+    if (path === "/api/ask") return assistant(request, systemPrompt);
     if (request.method !== "GET" && request.method !== "HEAD")
       return new Response(null, { status: 405, headers: { Allow: "GET, HEAD" } });
-    if (path === "/rss.xml") return rss();
-    if (path === "/sitemap.xml") return sitemap();
-    if (path === "/robots.txt") return robots();
     const entry = lookup(path);
     if (entry) return respond(request, entry, 200);
     const fallback = entries.get(path.startsWith("/blog/") ? "/missing-post.html" : "/404.html");

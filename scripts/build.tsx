@@ -12,6 +12,8 @@ import { head as reading } from "../src/routes/reading-list.index";
 import { articleHead } from "../src/routes/blog/$slug";
 import { getAllBlogPosts, getAllBlogPostSummaries } from "../src/utils/blogData";
 import { SITE_URL, SITE_TITLE, pageMeta } from "../src/constants/site";
+import { feedFiles } from "../src/server/feeds";
+import { collectSiteData } from "../src/server/siteData";
 import { ICON_SIZE, ICON_SOURCE_MAX, IMAGE_DIR, imageFileName } from "../src/assets/images";
 
 const output = ".output/public";
@@ -155,6 +157,11 @@ export async function buildSite() {
       { path },
       pageMeta({ title: "Page not found", description: "Page not found", path }),
     );
+  for (const [path, body] of Object.entries(feedFiles(SITE_URL, posts)))
+    await Bun.write(output + path, body);
+  // Lets the server regenerate the feeds for a runtime SITE_URL and describe
+  // the site to the AI assistant, without Markdown or the site constants.
+  await Bun.write(".output/site-data.json", JSON.stringify(collectSiteData()));
   return Array.from(new Bun.Glob("**/*").scanSync(output)).sort();
 }
 
@@ -210,6 +217,6 @@ if (import.meta.main) {
   });
   await Bun.write(
     ".output/entry.ts",
-    `import {start,loadSite} from "../src/server/http";\nimport {verify} from "../scripts/verify";\n${imports.join("\n")}\nconst files=new Map([${entries.join(",")}]);\nconst encodings=new Map<string,{br?:string;gzip?:string}>([${encodings.join(",")}]);\nconst site=await loadSite(files,encodings);\nif (process.argv[2]==="--verify") await verify(site.handle,files,encodings); else start(site);`,
+    `import {start,loadSite} from "../src/server/http";\nimport {verify} from "../scripts/verify";\n${imports.join("\n")}\nconst files=new Map([${entries.join(",")}]);\nconst encodings=new Map<string,{br?:string;gzip?:string}>([${encodings.join(",")}]);\nimport siteData from "./site-data.json";\nconst site=await loadSite(files,encodings,siteData);\nif (process.argv[2]==="--verify") await verify(site.handle,files,encodings); else start(site);`,
   );
 }

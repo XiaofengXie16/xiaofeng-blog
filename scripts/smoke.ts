@@ -86,8 +86,34 @@ try {
   assert.equal((await raw("/", { method: "POST" })).status, 405);
   assert.equal((await raw("/og-image.png", { method: "DELETE" })).status, 405);
   assert.equal((await raw("/no-such-page")).status, 404);
+  const rss = await request("/rss.xml");
+  assert.equal(rss.headers.get("content-type"), "application/rss+xml; charset=utf-8");
+  assert.match(await rss.text(), /<link>https:\/\/www\.xiaofengxie\.dev\/blog\//);
+
+  // A runtime SITE_URL rewrites the prerendered feeds' origin.
+  const overridePort = port + 1;
+  const override = Bun.spawn([executable], {
+    cwd: dir,
+    env: { PORT: String(overridePort), HOST: "127.0.0.1", SITE_URL: "https://example.test/" },
+    stdout: "ignore",
+    stderr: "inherit",
+  });
+  try {
+    let feeds = "";
+    for (let i = 0; i < 100 && !feeds; i++) {
+      const res = await fetch(`http://127.0.0.1:${overridePort}/robots.txt`).catch(() => null);
+      feeds = res?.ok ? await res.text() : "";
+      if (!feeds) await Bun.sleep(50);
+    }
+    assert.match(feeds, /Sitemap: https:\/\/example\.test\/sitemap\.xml/);
+    const sitemap = await (await fetch(`http://127.0.0.1:${overridePort}/sitemap.xml`)).text();
+    assert.match(sitemap, /<loc>https:\/\/example\.test\/blog\//);
+  } finally {
+    override.kill();
+    await override.exited;
+  }
   console.log(
-    `Verified ${pages.length} pages, favicon, RSS, compression, ETags and routes from the standalone binary`,
+    `Verified ${pages.length} pages, favicon, RSS, compression, ETags, routes and feeds from the standalone binary`,
   );
 } finally {
   server.kill();
