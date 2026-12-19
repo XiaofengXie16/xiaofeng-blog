@@ -29,7 +29,6 @@
     "@tanstack/ai-groq": "^1.2.0",
     "@tanstack/react-hotkeys": "^1.0.1",
     "@tanstack/react-pacer": "^0.24.1",
-    "gray-matter": "^4.0.3",
     "marked": "^18.4.2",
     "react": "^19.3.1",
     "react-dom": "^19.3.1",
