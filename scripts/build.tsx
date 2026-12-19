@@ -1,6 +1,6 @@
 import { cp, rm } from "node:fs/promises";
 import { brotliCompressSync, constants, gzipSync } from "node:zlib";
-import { resolve, basename } from "node:path";
+import { resolve, basename, join } from "node:path";
 import { renderToString, renderToStaticMarkup } from "react-dom/server";
 import { compile } from "@tailwindcss/node";
 import { Scanner } from "@tailwindcss/oxide";
@@ -12,6 +12,7 @@ import { head as reading } from "../src/routes/reading-list.index";
 import { articleHead } from "../src/routes/blog/$slug";
 import { getAllBlogPosts, getAllBlogPostSummaries } from "../src/utils/blogData";
 import { SITE_URL, SITE_TITLE, pageMeta } from "../src/constants/site";
+import { ICON_SIZE, ICON_SOURCE_MAX, IMAGE_DIR, imageFileName } from "../src/assets/images";
 
 const output = ".output/public";
 
@@ -73,10 +74,31 @@ async function bundle() {
   };
 }
 
+/**
+ * Writes each image under its content-hashed name (see src/assets/images.ts):
+ * SVGs as they are, rasters as WebP, with icons scaled down to 64px.
+ */
+async function processImages() {
+  Bun.Image.backend = "bun"; // Same bytes on macOS and Linux.
+  for (const file of new Bun.Glob("*.{svg,png,jpg,jpeg}").scanSync(IMAGE_DIR)) {
+    const source = await Bun.file(join(IMAGE_DIR, file)).bytes();
+    const target = `${output}/images/${imageFileName(file, source)}`;
+    if (file.endsWith(".svg")) {
+      await Bun.write(target, source);
+      continue;
+    }
+    const image = new Bun.Image(source);
+    const { width, height } = await image.metadata();
+    if (Math.max(width, height) <= ICON_SOURCE_MAX)
+      image.resize(ICON_SIZE, ICON_SIZE, { fit: "inside", withoutEnlargement: true });
+    await Bun.write(target, await image.webp({ quality: 82 }).bytes());
+  }
+}
+
 export async function buildSite() {
   await rm(output, { recursive: true, force: true });
   await cp("public", output, { recursive: true });
-  await cp("src/assets/images", output + "/images", { recursive: true });
+  await processImages();
   const assets = await bundle();
   async function render(
     page: PageData,

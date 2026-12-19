@@ -26,8 +26,9 @@ async function assistant(request: Request) {
   return Response.json(await askAI(input.data), { headers: { "Cache-Control": "no-store" } });
 }
 
+// Assets and images have content-hashed names, so they never change.
 const cacheControlFor = (path: string) =>
-  path.startsWith("/assets/") ? "public, max-age=31536000, immutable" : "no-cache";
+  /^\/(?:assets|images)\//.test(path) ? "public, max-age=31536000, immutable" : "no-cache";
 
 async function variant(file: string, encoding?: Encoding): Promise<Variant> {
   const body = new Uint8Array(await Bun.file(file).arrayBuffer());

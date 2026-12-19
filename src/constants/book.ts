@@ -1,9 +1,12 @@
-const EngineeringManagementForTheRestOfUs = "/images/engineering_management_for_the_rest_of_us.jpg";
-const TheStaffEngineerPath = "/images/the_staff_engineer_path.jpg";
-const APhilosophyOfSoftwareDesign = "/images/a_philosophy_of_software_design.jpg";
-const SimplySaid = "/images/simply_said.jpg";
-const DesigningDataIntensiveApplications = "/images/designing_data_intensive_applications.jpg";
-const WhyNationsFail = "/images/why_nations_fail.jpg";
+import { imageUrl } from "../assets/images" with { type: "macro" };
+const EngineeringManagementForTheRestOfUs = imageUrl(
+  "engineering_management_for_the_rest_of_us.jpg",
+);
+const TheStaffEngineerPath = imageUrl("the_staff_engineer_path.jpg");
+const APhilosophyOfSoftwareDesign = imageUrl("a_philosophy_of_software_design.jpg");
+const SimplySaid = imageUrl("simply_said.jpg");
+const DesigningDataIntensiveApplications = imageUrl("designing_data_intensive_applications.jpg");
+const WhyNationsFail = imageUrl("why_nations_fail.jpg");
 
 export type Book = { name: string; icon: string; link: string };
 

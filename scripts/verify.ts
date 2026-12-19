@@ -32,7 +32,9 @@ export async function verify(
     }
     if (path.endsWith(".js")) {
       assert.match(response.headers.get("content-type") ?? "", /javascript/, path);
-      assert.doesNotMatch(await Bun.file(file).text(), /GROQ_API_KEY|process\.env\./, path);
+      const code = await Bun.file(file).text();
+      assert.doesNotMatch(code, /GROQ_API_KEY|process\.env\./, path);
+      for (const [url] of code.matchAll(/\/images\/[\w.-]+/g)) assert(files.has(url), url);
     }
     if (path.endsWith(".css")) {
       for (const [, url] of (await Bun.file(file).text()).matchAll(/url\((\/assets\/[^)]+)\)/g))
