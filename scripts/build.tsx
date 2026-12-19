@@ -3,7 +3,6 @@ import { resolve, basename } from "node:path";
 import { renderToString, renderToStaticMarkup } from "react-dom/server";
 import { compile } from "@tailwindcss/node";
 import { Scanner } from "@tailwindcss/oxide";
-import { transform } from "oxc-transform-react";
 import { App, type PageData } from "../src/app";
 import { head as home } from "../src/routes/index";
 import { head as blog } from "../src/routes/blog/index";
@@ -57,21 +56,7 @@ async function bundle() {
       "process.env.PUBLIC_SITE_URL": JSON.stringify(SITE_URL),
       "process.env.VITE_SITE_URL": "undefined",
     },
-    plugins: [
-      {
-        name: "react-compiler",
-        setup(build) {
-          build.onLoad({ filter: /\/src\/.*\.tsx$/ }, async ({ path }) => {
-            const { code, errors } = await transform(path, await Bun.file(path).text(), {
-              jsx: { runtime: "automatic", development: false },
-              reactCompiler: { reportDiagnostics: true },
-            });
-            if (errors.length) throw new Error(errors.map((e) => e.message).join("\n"));
-            return { contents: code, loader: "js" };
-          });
-        },
-      },
-    ],
+    reactCompiler: true,
   });
   function asset(prefix: string) {
     const file = result.outputs.find((o) => basename(o.path).startsWith(prefix + "-"));
