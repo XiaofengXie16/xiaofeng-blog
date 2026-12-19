@@ -1,4 +1,5 @@
 import { cp, rm } from "node:fs/promises";
+import { brotliCompressSync, constants, gzipSync } from "node:zlib";
 import { resolve, basename } from "node:path";
 import { renderToString, renderToStaticMarkup } from "react-dom/server";
 import { compile } from "@tailwindcss/node";
@@ -136,15 +137,58 @@ export async function buildSite() {
   return Array.from(new Bun.Glob("**/*").scanSync(output)).sort();
 }
 
+// Text files worth sending compressed. Images and fonts are already compressed.
+const COMPRESSIBLE = /\.(?:html|js|css|svg|xml|txt|json|ico)$/;
+
+/**
+ * Writes brotli and gzip copies of each text file to .output/compressed,
+ * keeping a copy only when it is meaningfully smaller than the original.
+ */
+export async function compressSite(files: string[]) {
+  await rm(".output/compressed", { recursive: true, force: true });
+  const encoded: [string, { br?: string; gzip?: string }][] = [];
+  for (const file of files.filter((f) => COMPRESSIBLE.test(f))) {
+    const source = await Bun.file(output + "/" + file).bytes();
+    const copies: { br?: string; gzip?: string } = {};
+    const br = brotliCompressSync(source, {
+      params: {
+        [constants.BROTLI_PARAM_QUALITY]: 11,
+        [constants.BROTLI_PARAM_SIZE_HINT]: source.length,
+      },
+    });
+    const gzip = gzipSync(source, { level: 9 });
+    for (const [name, bytes] of [
+      ["br", br],
+      ["gzip", gzip],
+    ] as const) {
+      if (bytes.length > source.length * 0.9) continue;
+      const path = `.output/compressed/${file}.${name === "br" ? "br" : "gz"}`;
+      await Bun.write(path, bytes);
+      copies[name] = path;
+    }
+    if (copies.br || copies.gzip) encoded.push([file, copies]);
+  }
+  return encoded;
+}
+
 if (import.meta.main) {
   const files = await buildSite();
+  const encoded = await compressSite(files);
   // Static file imports let Bun embed the entire public tree in the executable.
-  const imports = files.map(
-    (file, i) => `import f${i} from ${JSON.stringify("./public/" + file)} with {type:"file"};`,
+  const imports: string[] = [];
+  const embed = (path: string) =>
+    `f${imports.push(`import f${imports.length} from ${JSON.stringify(path)} with {type:"file"};`) - 1}`;
+  const entries = files.map(
+    (file) => `[${JSON.stringify("/" + file)},${embed("./public/" + file)}]`,
   );
-  const entries = files.map((file, i) => `[${JSON.stringify("/" + file)},f${i}]`);
+  const encodings = encoded.map(([file, copies]) => {
+    const fields = Object.entries(copies).map(
+      ([name, path]) => `${name}:${embed("." + path.slice(".output".length))}`,
+    );
+    return `[${JSON.stringify("/" + file)},{${fields.join(",")}}]`;
+  });
   await Bun.write(
     ".output/entry.ts",
-    `import {start,createHandler} from "../src/server/http";\nimport {verify} from "../scripts/verify";\n${imports.join("\n")}\nconst files=new Map([${entries.join(",")} ]);\nif (process.argv[2]==="--verify") await verify(createHandler(files),files); else start(files);`,
+    `import {start,loadSite} from "../src/server/http";\nimport {verify} from "../scripts/verify";\n${imports.join("\n")}\nconst files=new Map([${entries.join(",")}]);\nconst encodings=new Map<string,{br?:string;gzip?:string}>([${encodings.join(",")}]);\nconst site=await loadSite(files,encodings);\nif (process.argv[2]==="--verify") await verify(site.handle,files,encodings); else start(site);`,
   );
 }
