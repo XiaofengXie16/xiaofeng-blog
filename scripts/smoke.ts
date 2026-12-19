@@ -91,7 +91,7 @@ try {
   assert.match(await rss.text(), /<link>https:\/\/www\.xiaofengxie\.dev\/blog\//);
 
   // A runtime SITE_URL rewrites the prerendered feeds' origin.
-  const overridePort = port + 1;
+  const overridePort = 12000 + Math.floor(Math.random() * 18000);
   const override = Bun.spawn([executable], {
     cwd: dir,
     env: { PORT: String(overridePort), HOST: "127.0.0.1", SITE_URL: "https://example.test/" },
