@@ -1,4 +1,3 @@
-import matter from "gray-matter";
 import { Marked } from "marked";
 
 const HTML_ESCAPES: Record<string, string> = {
@@ -29,6 +28,20 @@ marked.use({
   },
 });
 
+// `---` front matter at the very start of the file, closed by a `---` line.
+const FRONT_MATTER = /^---\r?\n([\s\S]*?)\r?\n?^---[ \t]*(?:\r?\n|$)/m;
+
+/** Splits off YAML front matter, parsed with Bun's built-in YAML parser. */
+function matter(markdownText: string): { data: Record<string, unknown>; content: string } {
+  const match = markdownText.startsWith("---") ? FRONT_MATTER.exec(markdownText) : null;
+  if (!match || match.index !== 0) return { data: {}, content: markdownText };
+  const data: unknown = Bun.YAML.parse(match[1] ?? "");
+  return {
+    data: data && typeof data === "object" && !Array.isArray(data) ? { ...data } : {},
+    content: markdownText.slice(match[0].length),
+  };
+}
+
 export const parseMarkdownWithPreview = (markdownText: string, previewLength = 200) => {
   const { data, content } = matter(markdownText);
 
@@ -41,10 +54,13 @@ export const parseMarkdownWithPreview = (markdownText: string, previewLength = 2
   const preview =
     plainText.slice(0, previewLength) + (plainText.length > previewLength ? "..." : "");
 
-  // Convert any Date objects in frontMatter back to strings
+  // Keep only the day from a full timestamp such as 2023-01-01T00:00:00.000Z.
   const processedData = { ...data };
-  if (processedData["date"] instanceof Date) {
-    processedData["date"] = processedData["date"].toISOString().split("T")[0];
+  if (
+    typeof processedData["date"] === "string" &&
+    /^\d{4}-\d{2}-\d{2}T/.test(processedData["date"])
+  ) {
+    processedData["date"] = processedData["date"].slice(0, 10);
   }
 
   return {

@@ -61,7 +61,34 @@ try {
   const icon = await (await request("/favicon.ico")).bytes();
   assert.deepEqual(icon, await Bun.file("public/favicon.ico").bytes());
   assert.match(await (await request("/rss.xml")).text(), /<rss\b/);
-  console.log(`Verified ${pages.length} pages, favicon and RSS from the standalone binary`);
+
+  // Bun.serve routes: compressed pages, native ETags for images, method guards.
+  const raw = (path: string, init: RequestInit = {}) =>
+    fetch(origin + path, { ...init, decompress: false, signal: AbortSignal.timeout(5000) });
+  for (const path of ["/", "/blog", "/blog/"]) {
+    const page = await raw(path, { headers: { "Accept-Encoding": "br, gzip" } });
+    assert.equal(page.status, 200, path);
+    assert.equal(page.headers.get("content-encoding"), "br", path);
+    const etag = page.headers.get("etag")!;
+    const again = await raw(path, { headers: { "Accept-Encoding": "br", "If-None-Match": etag } });
+    assert.equal(again.status, 304, path);
+  }
+  const image = await raw("/og-image.png");
+  assert.equal(image.status, 200);
+  assert.equal(image.headers.get("content-encoding"), null);
+  const imageTag = image.headers.get("etag");
+  assert(imageTag, "Static image route has no ETag");
+  assert.equal(
+    (await raw("/og-image.png", { headers: { "If-None-Match": imageTag } })).status,
+    304,
+  );
+  assert.equal((await raw("/og-image.png", { method: "HEAD" })).status, 200);
+  assert.equal((await raw("/", { method: "POST" })).status, 405);
+  assert.equal((await raw("/og-image.png", { method: "DELETE" })).status, 405);
+  assert.equal((await raw("/no-such-page")).status, 404);
+  console.log(
+    `Verified ${pages.length} pages, favicon, RSS, compression, ETags and routes from the standalone binary`,
+  );
 } finally {
   server.kill();
   await server.exited;
