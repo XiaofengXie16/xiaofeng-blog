@@ -41,7 +41,7 @@ async function bundle() {
     ),
   );
   const result = await Bun.build({
-    entrypoints: ["src/client.tsx", ".output/style.css"],
+    entrypoints: ["src/client.ts", ".output/style.css"],
     outdir: output + "/assets",
     target: "browser",
     external: ["*.woff2"],
@@ -110,14 +110,13 @@ export async function buildSite() {
       </>,
     );
     const html = renderToString(<App page={page} />);
-    const data = JSON.stringify(page).replaceAll("<", "\\u003c");
     const path =
       page.path === "/404" || page.path === "/missing-post"
         ? page.path + ".html"
         : (page.path === "/" ? "" : page.path) + "/index.html";
     await Bun.write(
       output + path,
-      `<!doctype html><html lang="en"><head>${metadata}</head><body><div id="app">${html}</div><script id="page-data" type="application/json">${data}</script><script type="module" src="${assets.js}"></script></body></html>`,
+      `<!doctype html><html lang="en"><head>${metadata}</head><body><div id="app">${html}</div><script type="module" src="${assets.js}"></script></body></html>`,
     );
   }
   const posts = getAllBlogPostSummaries();
