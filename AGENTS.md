@@ -35,6 +35,8 @@ Use Bun 1.5.0 for all project commands. Bun.build bundles the client with React 
 
 Page data lives in `src/app.tsx`. Keep the route list in `scripts/build.tsx` in sync with the page components and verify the compiled handler after changing `src/server/http.ts`.
 
+Pages are static HTML; only islands hydrate. To make something interactive, put it in `src/islands/` (wrap it with `island()` and add it to `registry.ts`), or, for small DOM behavior, add an enhancement that `src/client.ts` imports when its marker is on the page. Don't give a module a name that differs from another only by case (`wishSky.ts` next to `WishSky.tsx`): Bun resolves the import to the wrong file. Reference images with `imageUrl("file.png")` from `src/assets/images.ts`; the server binary can't import modules that use it, since `bun compile` disables macros.
+
 <!-- intent-skills:end -->
 
 <!-- polylane:start -->

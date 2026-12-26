@@ -1,14 +1,12 @@
 import type { BlogPostSummary } from "~/utils/blogData";
 import { pageMeta } from "~/constants/site";
-import { BOOKS, BOOK_TAGS } from "~/constants/book";
 import { Cloud, Grain } from "~/components/design/Atmosphere";
 import { SectionHeading, Tag } from "~/components/design/Section";
 import { DeskWriter, SkyWriter } from "~/components/figures/Figures";
 import { PlushFigure } from "~/components/three/PlushFigure";
-import { Shelf3D } from "~/components/three/Shelf3D";
+import { HomeShelfIsland } from "~/islands/HomeShelf";
 import { WishSky } from "~/components/home/WishSky";
 import { SearchIcon } from "~/components/Layout/Header";
-import { useToggleCommandAgent } from "~/components/CommandAgent/CommandAgentProvider";
 import { formatPostDate } from "~/utils/format";
 
 export const head = pageMeta({
@@ -21,8 +19,6 @@ export const head = pageMeta({
 const HERO_RIBBON = "M-40 690 C 260 560, 520 760, 820 640 S 1300 480, 1500 560";
 
 export function Index({ posts }: { posts: BlogPostSummary[] }) {
-  const toggleCommandAgent = useToggleCommandAgent();
-
   return (
     <>
       <Hero />
@@ -99,7 +95,7 @@ export function Index({ posts }: { posts: BlogPostSummary[] }) {
             title="On the shelf"
             link={{ to: "/reading-list", label: "Full reading list" }}
           />
-          <Shelf3D mode="link" books={BOOKS} tags={BOOK_TAGS} />
+          <HomeShelfIsland />
         </div>
       </section>
 
@@ -147,7 +143,7 @@ export function Index({ posts }: { posts: BlogPostSummary[] }) {
           </p>
           <button
             type="button"
-            onClick={toggleCommandAgent}
+            data-command-agent
             className="flex min-h-16 w-full max-w-[620px] cursor-pointer items-center gap-3.5 rounded-[22px] border border-[rgba(190,205,255,.35)] bg-white/6 px-[22px] text-left font-sans text-[17px] text-moon-muted shadow-[0_0_40px_-8px_rgba(120,150,255,.5)] hover:bg-white/10"
           >
             <SearchIcon size={20} />

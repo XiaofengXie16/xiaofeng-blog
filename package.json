@@ -27,7 +27,6 @@
     "@tailwindcss/typography": "^0.5.20",
     "@tanstack/ai": "^1.16.0",
     "@tanstack/ai-groq": "^1.2.0",
-    "@tanstack/react-hotkeys": "^1.1.0",
     "@tanstack/react-pacer": "^0.25.0",
     "marked": "^18.4.4",
     "react": "^19.3.1",
@@ -38,6 +37,7 @@
   },
   "devDependencies": {
     "@changesets/cli": "^3.2.0",
+    "@happy-dom/global-registrator": "^21.0.4",
     "@tailwindcss/node": "^4.3.5",
     "@tailwindcss/oxide": "^4.3.5",
     "@types/bun": "^1.5.0",

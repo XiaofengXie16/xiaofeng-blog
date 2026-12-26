@@ -1,6 +1,6 @@
 import { cp, rm } from "node:fs/promises";
 import { brotliCompressSync, constants, gzipSync } from "node:zlib";
-import { resolve, basename } from "node:path";
+import { resolve, basename, join } from "node:path";
 import { renderToString, renderToStaticMarkup } from "react-dom/server";
 import { compile } from "@tailwindcss/node";
 import { Scanner } from "@tailwindcss/oxide";
@@ -12,6 +12,9 @@ import { head as reading } from "../src/routes/reading-list.index";
 import { articleHead } from "../src/routes/blog/$slug";
 import { getAllBlogPosts, getAllBlogPostSummaries } from "../src/utils/blogData";
 import { SITE_URL, SITE_TITLE, pageMeta } from "../src/constants/site";
+import { feedFiles } from "../src/server/feeds";
+import { collectSiteData } from "../src/server/siteData";
+import { ICON_SIZE, ICON_SOURCE_MAX, IMAGE_DIR, imageFileName } from "../src/assets/images";
 
 const output = ".output/public";
 
@@ -41,7 +44,7 @@ async function bundle() {
     ),
   );
   const result = await Bun.build({
-    entrypoints: ["src/client.tsx", ".output/style.css"],
+    entrypoints: ["src/client.ts", ".output/style.css"],
     outdir: output + "/assets",
     target: "browser",
     external: ["*.woff2"],
@@ -73,10 +76,31 @@ async function bundle() {
   };
 }
 
+/**
+ * Writes each image under its content-hashed name (see src/assets/images.ts):
+ * SVGs as they are, rasters as WebP, with icons scaled down to 64px.
+ */
+async function processImages() {
+  Bun.Image.backend = "bun"; // Same bytes on macOS and Linux.
+  for (const file of new Bun.Glob("*.{svg,png,jpg,jpeg}").scanSync(IMAGE_DIR)) {
+    const source = await Bun.file(join(IMAGE_DIR, file)).bytes();
+    const target = `${output}/images/${imageFileName(file, source)}`;
+    if (file.endsWith(".svg")) {
+      await Bun.write(target, source);
+      continue;
+    }
+    const image = new Bun.Image(source);
+    const { width, height } = await image.metadata();
+    if (Math.max(width, height) <= ICON_SOURCE_MAX)
+      image.resize(ICON_SIZE, ICON_SIZE, { fit: "inside", withoutEnlargement: true });
+    await Bun.write(target, await image.webp({ quality: 82 }).bytes());
+  }
+}
+
 export async function buildSite() {
   await rm(output, { recursive: true, force: true });
   await cp("public", output, { recursive: true });
-  await cp("src/assets/images", output + "/images", { recursive: true });
+  await processImages();
   const assets = await bundle();
   async function render(
     page: PageData,
@@ -110,14 +134,13 @@ export async function buildSite() {
       </>,
     );
     const html = renderToString(<App page={page} />);
-    const data = JSON.stringify(page).replaceAll("<", "\\u003c");
     const path =
       page.path === "/404" || page.path === "/missing-post"
         ? page.path + ".html"
         : (page.path === "/" ? "" : page.path) + "/index.html";
     await Bun.write(
       output + path,
-      `<!doctype html><html lang="en"><head>${metadata}</head><body><div id="app">${html}</div><script id="page-data" type="application/json">${data}</script><script type="module" src="${assets.js}"></script></body></html>`,
+      `<!doctype html><html lang="en"><head>${metadata}</head><body><div id="app">${html}</div><script type="module" src="${assets.js}"></script></body></html>`,
     );
   }
   const posts = getAllBlogPostSummaries();
@@ -134,6 +157,11 @@ export async function buildSite() {
       { path },
       pageMeta({ title: "Page not found", description: "Page not found", path }),
     );
+  for (const [path, body] of Object.entries(feedFiles(SITE_URL, posts)))
+    await Bun.write(output + path, body);
+  // Lets the server regenerate the feeds for a runtime SITE_URL and describe
+  // the site to the AI assistant, without Markdown or the site constants.
+  await Bun.write(".output/site-data.json", JSON.stringify(collectSiteData()));
   return Array.from(new Bun.Glob("**/*").scanSync(output)).sort();
 }
 
@@ -189,6 +217,6 @@ if (import.meta.main) {
   });
   await Bun.write(
     ".output/entry.ts",
-    `import {start,loadSite} from "../src/server/http";\nimport {verify} from "../scripts/verify";\n${imports.join("\n")}\nconst files=new Map([${entries.join(",")}]);\nconst encodings=new Map<string,{br?:string;gzip?:string}>([${encodings.join(",")}]);\nconst site=await loadSite(files,encodings);\nif (process.argv[2]==="--verify") await verify(site.handle,files,encodings); else start(site);`,
+    `import {start,loadSite} from "../src/server/http";\nimport {verify} from "../scripts/verify";\n${imports.join("\n")}\nconst files=new Map([${entries.join(",")}]);\nconst encodings=new Map<string,{br?:string;gzip?:string}>([${encodings.join(",")}]);\nimport siteData from "./site-data.json";\nconst site=await loadSite(files,encodings,siteData);\nif (process.argv[2]==="--verify") await verify(site.handle,files,encodings); else start(site);`,
   );
 }
