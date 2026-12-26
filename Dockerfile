@@ -6,6 +6,11 @@ COPY package.json bun.lock ./
 RUN --mount=type=cache,target=/root/.bun/install/cache \
     bun install --frozen-lockfile
 COPY . .
+# Canonical origin baked into absolute URLs (canonical, og:image, sitemap, RSS).
+# Supplied by [build.args] in fly.toml. Falls back to DEFAULT_SITE_URL in
+# src/constants/site.ts when unset (for example, in local builds).
+ARG PUBLIC_SITE_URL
+ENV PUBLIC_SITE_URL=${PUBLIC_SITE_URL}
 # Compile on the deployment platform. Bun embeds the pages and public assets.
 RUN bun run build
 
