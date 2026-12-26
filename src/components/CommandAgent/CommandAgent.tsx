@@ -10,6 +10,7 @@ import { buildSearchIndex, searchItems, type SearchItem } from "~/utils/search";
 import { SearchIcon } from "~/components/Layout/Header";
 import { AskPanel, type ChatMessage } from "./AskPanel";
 import { SearchResults } from "./SearchResults";
+import { buildAskAIRequest } from "./askAIPayload";
 
 async function askAI(data: AskAIInput): Promise<AssistantReply> {
   const response = await fetch("/api/ask", {
@@ -99,15 +100,15 @@ export const CommandAgent = ({ isOpen, onClose }: { isOpen: boolean; onClose: ()
     if (!question.trim() || isLoading) return;
     // `messages` from this render is current: every caller is an event
     // handler recreated each render, so there is no stale-closure risk.
-    const history = [...messages, { role: "user" as const, content: question }]
-      .slice(-HISTORY_TURNS)
-      .map(({ role, content }) => ({ role, content }));
+    // History carries prior turns only: the handler appends the current turn
+    // from `query`, so it must not be repeated at the tail here.
+    const request = buildAskAIRequest(messages, question, HISTORY_TURNS);
     addMessage({ role: "user", content: question });
     setQuery("");
     setIsLoading(true);
 
     try {
-      const reply = await rateLimitedAskAI({ query: question, history });
+      const reply = await rateLimitedAskAI(request);
       addMessage(
         reply
           ? { role: "assistant", content: reply.response, actions: reply.actions }
