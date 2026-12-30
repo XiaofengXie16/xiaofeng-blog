@@ -21,7 +21,7 @@
     "test:build": "bun scripts/smoke.ts"
   },
   "dependencies": {
-    "@fontsource-variable/caveat": "^6.0.0",
+    "@fontsource-variable/caveat": "^6.0.1",
     "@fontsource-variable/instrument-sans": "^6.0.0",
     "@fontsource-variable/newsreader": "^6.0.0",
     "@tailwindcss/typography": "^0.5.20",
